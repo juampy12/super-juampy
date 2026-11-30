@@ -141,6 +141,7 @@ export function GraficoPrecios({ puntos, etiqueta }: { puntos: { fecha: string; 
   const d = ordenados.map((p, i) => `${i ? "L" : "M"}${px(xs[i]).toFixed(1)},${py(p.valor).toFixed(1)}`).join(" ");
   const iMax = ys.indexOf(yMax);
   const iMin = ys.indexOf(yMin);
+  const ancla = (i: number) => (px(xs[i]) < 60 ? "start" : px(xs[i]) > W - 60 ? "end" : "middle");
   return (
     <figure className="rounded-2xl border-2 border-gray-200 bg-white p-3">
       <figcaption className="mb-1 text-sm font-bold text-gray-600">{etiqueta}</figcaption>
@@ -150,11 +151,11 @@ export function GraficoPrecios({ puntos, etiqueta }: { puntos: { fecha: string; 
         {ordenados.map((p, i) => (
           <circle key={i} cx={px(xs[i])} cy={py(p.valor)} r={4.5} fill={i === ordenados.length - 1 ? "#CC2020" : "#1A5FA8"} />
         ))}
-        <text x={px(xs[iMax])} y={py(yMax) - 8} fontSize={12} textAnchor="middle" fill="#b91c1c" fontWeight={700}>
+        <text x={px(xs[iMax])} y={py(yMax) - 8} fontSize={12} textAnchor={ancla(iMax)} fill="#b91c1c" fontWeight={700}>
           {pesos(yMax)}
         </text>
         {iMin !== iMax && (
-          <text x={px(xs[iMin])} y={py(yMin) + 18} fontSize={12} textAnchor="middle" fill="#15803d" fontWeight={700}>
+          <text x={px(xs[iMin])} y={py(yMin) + 18} fontSize={12} textAnchor={ancla(iMin)} fill="#15803d" fontWeight={700}>
             {pesos(yMin)}
           </text>
         )}

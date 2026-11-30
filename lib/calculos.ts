@@ -348,9 +348,8 @@ export function resumirJornada(args: {
     acc.compras += 1;
     porProv.set(r.proveedor_id, acc);
 
-    // anterior = último registro previo que NO sea de esta jornada
-    const previos = precios.filter((p) => p.jornada_id !== jornada_id);
-    const ant = precioAnterior(previos, r.producto_id, r);
+    // anterior = el último precio registrado antes de esta compra (aunque sea de la misma jornada)
+    const ant = precioAnterior(precios, r.producto_id, r);
     const v = calcularVariacion(r, ant);
     let difComparable: number | null = null;
     if (v.base && v.diferencia != null && v.valor_anterior != null) {

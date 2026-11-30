@@ -173,3 +173,16 @@ describe("resumen de jornada", () => {
     expect(r.diferencia_total).toBeCloseTo(20000, 0);
   });
 });
+
+describe("resumen: dos compras del mismo producto en la misma jornada", () => {
+  it("la segunda se compara con la primera", () => {
+    const hoy = [
+      precio({ id: "a", proveedor_id: "A", precio_neto: 20000, cantidad: 10, importe_total: 200000, jornada_id: "J", fecha: "2026-11-30T10:00:00Z" }),
+      precio({ id: "b", proveedor_id: "B", precio_neto: 22000, cantidad: 1, importe_total: 22000, jornada_id: "J", fecha: "2026-11-30T11:00:00Z" }),
+    ];
+    const r = resumirJornada({ jornada_id: "J", fecha: "2026-11-30", precios: hoy, proveedores: [], nombres: new Map(), items: [] });
+    expect(r.nuevos).toBe(1);
+    expect(r.aumentaron).toBe(1);
+    expect(r.productos[1].variacion_pct).toBe(10);
+  });
+});

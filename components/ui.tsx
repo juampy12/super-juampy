@@ -185,12 +185,12 @@ export function EstadoSync() {
   const sincronizando = useApp((e) => e.sincronizando);
   if (!online)
     return (
-      <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">
+      <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">
         Sin internet{cola ? ` · ${cola} sin enviar` : ""}
       </span>
     );
-  if (cola || sincronizando) return <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-bold text-azul">Guardando…</span>;
-  return <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-800">✓ Guardado</span>;
+  if (cola || sincronizando) return <span className="whitespace-nowrap rounded-full bg-blue-100 px-3 py-1 text-sm font-bold text-azul">Guardando…</span>;
+  return <span className="whitespace-nowrap rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-800">✓ Guardado</span>;
 }
 
 export function Avisos() {
