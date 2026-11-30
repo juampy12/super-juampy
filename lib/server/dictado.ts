@@ -1,10 +1,26 @@
 import "server-only";
-import { generateText, Output } from "ai";
+import { generateText, Output, type LanguageModel } from "ai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { interpretacionSchema, type Interpretacion } from "../dictado";
 import { normalizarUnidad } from "../calculos";
 import type { Item, Producto } from "../tipos";
 
-export const MODELO_DICTADO = process.env.DICTADO_MODEL || "google/gemini-3.6-flash";
+// Dos caminos para la IA, en este orden:
+// 1) Google AI Studio directo (GOOGLE_GENERATIVE_AI_API_KEY): gratis, sin tarjeta, con límites diarios holgados.
+// 2) Vercel AI Gateway (requiere tarjeta cargada en Vercel). Se usa si no hay clave de Google o si Google falla.
+export const MODELO_GATEWAY = process.env.DICTADO_MODEL || "google/gemini-3.6-flash";
+const MODELOS_GOOGLE = (process.env.DICTADO_MODEL_GOOGLE || "gemini-flash-latest,gemini-2.5-flash").split(",").map((m) => m.trim()).filter(Boolean);
+
+function modelos(): { nombre: string; modelo: LanguageModel }[] {
+  const lista: { nombre: string; modelo: LanguageModel }[] = [];
+  const clave = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (clave) {
+    const google = createGoogleGenerativeAI({ apiKey: clave });
+    for (const m of MODELOS_GOOGLE) lista.push({ nombre: `google-directo:${m}`, modelo: google(m) });
+  }
+  if (process.env.DICTADO_SIN_GATEWAY !== "1") lista.push({ nombre: `gateway:${MODELO_GATEWAY}`, modelo: MODELO_GATEWAY });
+  return lista;
+}
 
 const SISTEMA = `Sos el asistente de compras de "Super Juampy", un supermercado de Charata, Chaco, Argentina.
 El dueño (un señor mayor, habla en español argentino, de forma natural y a veces desordenada) dicta qué mercadería hay que comprar a los mayoristas.
@@ -63,17 +79,33 @@ export async function interpretar(args: {
     contenido.push({ type: "text", text: `Esto es lo que dijo/escribió el dueño:\n"""${(texto ?? "").slice(0, 4000)}"""` });
   }
 
-  const { output } = await generateText({
-    model: MODELO_DICTADO,
-    system: SISTEMA,
-    temperature: 0,
-    maxRetries: 2,
-    output: Output.object({ schema: interpretacionSchema }),
-    messages: [{ role: "user", content: contenido }],
-    abortSignal: AbortSignal.timeout(55_000),
-  });
-
-  return sanear(output, lista, catalogo);
+  const errores: string[] = [];
+  const limite = Date.now() + 55_000;
+  for (const { nombre, modelo } of modelos()) {
+    const resta = limite - Date.now();
+    if (resta < 5_000) break;
+    try {
+      const { output } = await generateText({
+        model: modelo,
+        system: SISTEMA,
+        temperature: 0,
+        maxRetries: 1,
+        output: Output.object({ schema: interpretacionSchema }),
+        messages: [{ role: "user", content: contenido }],
+        abortSignal: AbortSignal.timeout(resta),
+      });
+      return sanear(output, lista, catalogo);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`[dictado] falló ${nombre}: ${msg}`);
+      errores.push(`${nombre}: ${msg.slice(0, 160)}`);
+    }
+  }
+  throw new Error(
+    errores.length
+      ? "No se pudo interpretar el dictado (servicio de IA no disponible). Probá de nuevo o cargá a mano."
+      : "Falta configurar la IA del dictado (GOOGLE_GENERATIVE_AI_API_KEY).",
+  );
 }
 
 /** Valida que los ids existan y normaliza unidades. Nunca confía ciegamente en el modelo. */

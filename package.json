@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.129",
     "@supabase/supabase-js": "^2.120.0",
     "ai": "^7.0.186",
     "jose": "^6.2.19",

@@ -27,12 +27,14 @@ No hay PIN. Cada persona entra **una sola vez** con su link personal y queda log
 ### Dictado por voz
 
 1. El celular graba con `MediaRecorder` (funciona en iPhone y Android; no depende de la Web Speech API) y convierte a WAV mono 16 kHz (máx. 2 min).
-2. `/api/dictado` manda el audio + la lista actual + el catálogo a **Gemini 3.6 Flash** por **Vercel AI Gateway** (autenticación automática con OIDC en Vercel, sin API key).
+2. `/api/dictado` manda el audio + la lista actual + el catálogo a **Gemini Flash** (entiende audio directo, no hace falta transcribir aparte):
+   - **Principal (gratis):** Google AI Studio con `GOOGLE_GENERATIVE_AI_API_KEY` (clave gratuita, sin tarjeta, en https://aistudio.google.com/apikey). Modelos `gemini-flash-latest` y de respaldo `gemini-2.5-flash`.
+   - **Respaldo:** Vercel AI Gateway (`google/gemini-3.6-flash`), que necesita una tarjeta cargada en Vercel. Si no está activo, simplemente se saltea.
 3. La respuesta es JSON validado con Zod (`lib/dictado.ts`): acciones `agregar / sumar / restar / cambiar_cantidad / quitar / modificar`, con `duda` + `opciones` cuando hay ambigüedad.
 4. El servidor sanea la respuesta (ids inexistentes, unidades), y el celular muestra "Esto entendí" para confirmar con un botón. Las dudas se preguntan una por una.
 5. Alternativa: "Prefiero escribir" usa el mismo intérprete con texto. "Agregar a mano" funciona sin internet.
 
-**Costo estimado**: ~USD 0,002–0,006 por dictado de 1 minuto (audio ~USD 1/M tokens de entrada + catálogo). 300 dictados por mes ≈ USD 1–2. Vercel AI Gateway incluye créditos gratis mensuales; si se agotan hay que cargar saldo en Vercel → AI Gateway.
+**Costo**: con la clave gratuita de Google AI Studio, USD 0 (el plan gratis tiene límites por minuto y por día muy por encima del uso de un supermercado; Google puede usar los datos del plan gratis para mejorar sus productos). Si algún día se pasa a pago o al AI Gateway: ~USD 0,002–0,006 por dictado de 1 minuto, unos USD 1–2 por mes.
 
 ### Comparación de precios
 
@@ -53,7 +55,9 @@ No hay PIN. Cada persona entra **una sola vez** con su link personal y queda log
 | `ACCESO_DUENO`, `ACCESO_COMPRADOR` | Final de los links de acceso |
 | `SESSION_SECRET` | Firma de las sesiones (≥32 caracteres) |
 | `SESSION_VERSION` | Opcional. Cambiarlo invalida todas las sesiones |
-| `DICTADO_MODEL` | Opcional. Modelo del AI Gateway (default `google/gemini-3.6-flash`) |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Clave gratuita de Google AI Studio para el dictado |
+| `DICTADO_MODEL_GOOGLE` | Opcional. Modelos de Google separados por coma (default `gemini-flash-latest,gemini-2.5-flash`) |
+| `DICTADO_MODEL` | Opcional. Modelo del AI Gateway de respaldo (default `google/gemini-3.6-flash`) |
 
 ## Desarrollo local
 
