@@ -28,7 +28,7 @@ No hay PIN. Cada persona entra **una sola vez** con su link personal y queda log
 
 1. El celular graba con `MediaRecorder` (funciona en iPhone y Android; no depende de la Web Speech API) y convierte a WAV mono 16 kHz (máx. 2 min).
 2. `/api/dictado` manda el audio + la lista actual + el catálogo a **Gemini Flash** (entiende audio directo, no hace falta transcribir aparte):
-   - **Principal (gratis):** Google AI Studio con `GOOGLE_GENERATIVE_AI_API_KEY` (clave gratuita, sin tarjeta, en https://aistudio.google.com/apikey). Prueba en orden `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-flash-latest` y `gemini-flash-lite-latest` (si uno está saturado pasa al siguiente).
+   - **Principal (gratis):** Google AI Studio con `GOOGLE_GENERATIVE_AI_API_KEY` (clave gratuita, sin tarjeta, en https://aistudio.google.com/apikey). Prueba en orden `gemini-3.6-flash`, `gemini-3.7-flash`, `gemini-3.8-flash`, `gemini-flash-latest` y `gemini-flash-lite-latest` (si uno está saturado pasa al siguiente).
    - **Respaldo:** Vercel AI Gateway (`google/gemini-3.6-flash`), que necesita una tarjeta cargada en Vercel. Si no está activo, simplemente se saltea.
 3. La respuesta es JSON validado con Zod (`lib/dictado.ts`): acciones `agregar / sumar / restar / cambiar_cantidad / quitar / modificar`, con `duda` + `opciones` cuando hay ambigüedad.
 4. El servidor sanea la respuesta (ids inexistentes, unidades), y el celular muestra "Esto entendí" para confirmar con un botón. Las dudas se preguntan una por una.
@@ -56,7 +56,7 @@ No hay PIN. Cada persona entra **una sola vez** con su link personal y queda log
 | `SESSION_SECRET` | Firma de las sesiones (≥32 caracteres) |
 | `SESSION_VERSION` | Opcional. Cambiarlo invalida todas las sesiones |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Clave gratuita de Google AI Studio para el dictado |
-| `DICTADO_MODEL_GOOGLE` | Opcional. Modelos de Google separados por coma (default `gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest,gemini-flash-lite-latest`) |
+| `DICTADO_MODEL_GOOGLE` | Opcional. Modelos de Google separados por coma (default `gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash,gemini-flash-latest,gemini-flash-lite-latest`) |
 | `DICTADO_MODEL` | Opcional. Modelo del AI Gateway de respaldo (default `google/gemini-3.6-flash`) |
 
 ## Desarrollo local

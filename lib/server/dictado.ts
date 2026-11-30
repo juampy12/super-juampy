@@ -9,7 +9,7 @@ import type { Item, Producto } from "../tipos";
 // 1) Google AI Studio directo (GOOGLE_GENERATIVE_AI_API_KEY): gratis, sin tarjeta, con límites diarios holgados.
 // 2) Vercel AI Gateway (requiere tarjeta cargada en Vercel). Se usa si no hay clave de Google o si Google falla.
 export const MODELO_GATEWAY = process.env.DICTADO_MODEL || "google/gemini-3.6-flash";
-const MODELOS_GOOGLE = (process.env.DICTADO_MODEL_GOOGLE || "gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest,gemini-flash-lite-latest").split(",").map((m) => m.trim()).filter(Boolean);
+const MODELOS_GOOGLE = (process.env.DICTADO_MODEL_GOOGLE || "gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash,gemini-flash-latest,gemini-flash-lite-latest").split(",").map((m) => m.trim()).filter(Boolean);
 
 function modelos(): { nombre: string; modelo: LanguageModel }[] {
   const lista: { nombre: string; modelo: LanguageModel }[] = [];
@@ -89,7 +89,8 @@ export async function interpretar(args: {
         model: modelo,
         system: SISTEMA,
         temperature: 0,
-        maxRetries: 1,
+        maxRetries: 0, // si un modelo está saturado, pasar enseguida al siguiente
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
         output: Output.object({ schema: interpretacionSchema }),
         messages: [{ role: "user", content: contenido }],
         abortSignal: AbortSignal.timeout(resta),
