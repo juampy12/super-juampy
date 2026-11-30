@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --color-rojo: #cc2020;
+  --color-rojo-oscuro: #a51a1a;
+  --color-azul: #1a5fa8;
+  --color-azul-oscuro: #134a85;
+  --color-lima: #a8c62a;
+  --color-verde: #15803d;
+  --color-sube: #b91c1c;
+  --color-baja: #15803d;
+  --color-igual: #4b5563;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body {
+  background: #f4f4f5;
+  color: #111827;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-size: 18px;
+  line-height: 1.35;
+  min-height: 100dvh;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+/* Inputs grandes y legibles */
+.campo {
+  width: 100%;
+  border: 2px solid #d1d5db;
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: #fff;
+  font-size: 20px;
+  outline: none;
+}
+.campo:focus {
+  border-color: var(--color-azul);
+  box-shadow: 0 0 0 3px rgb(26 95 168 / 0.2);
+}
+
+.seguro-abajo {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.seguro-arriba {
+  padding-top: env(safe-area-inset-top);
+}
+
+@keyframes latido {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.latido {
+  animation: latido 1.2s ease-in-out infinite;
+}
+@keyframes girar {
+  to { transform: rotate(360deg); }
+}
+.girar {
+  animation: girar 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .latido, .girar { animation: none; }
+}
