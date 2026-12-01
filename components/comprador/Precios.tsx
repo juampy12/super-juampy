@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {
-  calcularVariacion,
   compararProveedores,
   etiquetaUnidad,
   historialProducto,
@@ -9,8 +8,8 @@ import {
   normalizarTexto,
   numero,
   pesos,
-  precioAnterior,
   porcentaje,
+  variacionMismoProveedor,
 } from "@/lib/calculos";
 import { useApp } from "@/lib/cliente/store";
 import type { Precio, Producto } from "@/lib/tipos";
@@ -37,11 +36,11 @@ export function Precios({ productoInicial, onLimpiarInicial }: { productoInicial
   // últimos cambios de precio: último registro de cada producto vs su anterior comparable
   const cambios = useMemo(() => {
     const vistos = new Set<string>();
-    const lista: { p: Precio; v: ReturnType<typeof calcularVariacion> }[] = [];
+    const lista: { p: Precio; v: ReturnType<typeof variacionMismoProveedor> }[] = [];
     for (const r of precios) {
       if (r.anulado || vistos.has(r.producto_id)) continue;
       vistos.add(r.producto_id);
-      const v = calcularVariacion(r, precioAnterior(precios, r.producto_id, r));
+      const v = variacionMismoProveedor(precios, r.producto_id, r);
       if (v.tendencia === "sube" || v.tendencia === "baja") lista.push({ p: r, v });
       if (lista.length >= 40) break;
     }
@@ -74,6 +73,7 @@ export function Precios({ productoInicial, onLimpiarInicial }: { productoInicial
       ) : (
         <>
           <h2 className="mt-2 text-xl font-bold">Últimos cambios de precio</h2>
+          <p className="-mt-2 text-sm text-gray-500">Cada producto comparado con su compra anterior en el mismo mayorista.</p>
           {cambios.length === 0 ? (
             <Vacio>Cuando registres compras, acá vas a ver qué aumentó y qué bajó.</Vacio>
           ) : (
@@ -112,6 +112,7 @@ export function Precios({ productoInicial, onLimpiarInicial }: { productoInicial
 
 export function DetalleProducto({ producto, productoId, onCerrar }: { producto?: Producto; productoId: string; onCerrar: () => void }) {
   const locales = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
+  const consultasLocales = useApp((e) => e.datos?.consultas ?? SIN_PRECIOS);
   const online = useApp((e) => e.online);
   const nombresProv = useNombresProveedor();
   const [servidor, setServidor] = useState<Precio[] | null>(null);
@@ -121,7 +122,7 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
     let vivo = true;
     fetch(`/api/historial?producto=${encodeURIComponent(productoId)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => vivo && j && setServidor(j.precios))
+      .then((j) => vivo && j && setServidor([...(j.precios ?? []), ...(j.consultas ?? [])]))
       .catch(() => {});
     return () => {
       vivo = false;
@@ -131,14 +132,18 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
   const todos = useMemo(() => {
     const m = new Map<string, Precio>();
     for (const p of servidor ?? []) m.set(p.id, p);
-    for (const p of locales) if (p.producto_id === productoId) m.set(p.id, p);
+    for (const p of [...locales, ...consultasLocales]) if (p.producto_id === productoId) m.set(p.id, p);
     return [...m.values()].sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-  }, [servidor, locales, productoId]);
+  }, [servidor, locales, consultasLocales, productoId]);
 
   const validos = historialProducto(todos, productoId);
+  const pagados = validos.filter((p) => p.tipo !== "consulta");
   const comparador = compararProveedores(todos, productoId);
-  const unitario = validos.length > 0 && validos.every((p) => p.costo_unitario != null) && new Set(validos.map((p) => `${p.unidad}|${p.unidades_por_bulto}`)).size > 1;
-  const puntos = validos.map((p) => ({ fecha: p.fecha, valor: unitario ? (p.costo_unitario as number) : p.precio_neto, proveedor: nombresProv.get(p.proveedor_id) ?? "" }));
+  // el gráfico usa solo precios pagados y comparables entre sí
+  const unitario = pagados.length > 0 && pagados.every((p) => p.costo_unitario != null) && new Set(pagados.map((p) => `${p.unidad}|${p.unidades_por_bulto}`)).size > 1;
+  const mismaPres = pagados.filter((p) => `${p.unidad}|${p.unidades_por_bulto}` === `${pagados[0]?.unidad}|${pagados[0]?.unidades_por_bulto}`);
+  const serie = unitario ? pagados : mismaPres;
+  const puntos = serie.map((p) => ({ fecha: p.fecha, valor: unitario ? (p.costo_unitario as number) : p.precio_neto, proveedor: nombresProv.get(p.proveedor_id) ?? "" }));
 
   return (
     <Hoja abierta onCerrar={onCerrar} titulo={producto ? nombreCompleto(producto) : "Precios del producto"}>
@@ -155,7 +160,9 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
                 <li key={f.proveedor_id} className={cx("flex items-center justify-between gap-2 px-4 py-3", f.es_minimo && comparador.length > 1 && "bg-green-50")}>
                   <span>
                     <span className="block text-lg font-bold">{nombresProv.get(f.proveedor_id)}</span>
-                    <span className="text-sm text-gray-600">Precio del {fechaCorta(f.registro.fecha)}</span>
+                    <span className="text-sm text-gray-600">
+                      {f.registro.tipo === "consulta" ? "Consultado" : "Pagado"} el {fechaCorta(f.registro.fecha)}
+                    </span>
                   </span>
                   <span className="text-right">
                     <span className="block text-lg font-extrabold">{textoPrecioRegistro(f.registro)}</span>
@@ -167,7 +174,7 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
                           +{pesos(f.diferencia_vs_minimo)} ({porcentaje(f.pct_vs_minimo)}){f.base === "unidad" ? " x unidad" : ""}
                         </span>
                       ) : (
-                        <span className="text-sm text-gray-500">otra presentación</span>
+                        <span className="text-sm text-gray-500">no comparable</span>
                       ))}
                   </span>
                 </li>
@@ -176,7 +183,7 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
             <p className="mt-1 text-sm text-gray-500">Cada precio muestra su fecha: un precio viejo puede no ser el actual.</p>
           </section>
 
-          <GraficoPrecios puntos={puntos} etiqueta={unitario ? "Costo por unidad a lo largo del tiempo" : "Precio pagado a lo largo del tiempo"} />
+          <GraficoPrecios puntos={puntos} etiqueta={unitario ? "Costo por unidad pagado a lo largo del tiempo" : `Precio pagado por ${pagados[0]?.unidad ?? "unidad"} a lo largo del tiempo`} />
 
           <section>
             <h3 className="mb-2 text-lg font-bold">Historial completo</h3>
@@ -187,19 +194,20 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
                     <th className="px-3 py-2">Fecha</th>
                     <th className="px-3 py-2">Proveedor</th>
                     <th className="px-3 py-2 text-right">Precio</th>
-                    <th className="px-3 py-2">Variación</th>
+                    <th className="px-3 py-2">Vs. anterior en ese mayorista</th>
                   </tr>
                 </thead>
                 <tbody>
                   {todos.map((r) => {
-                    const v = r.anulado ? null : calcularVariacion(r, precioAnterior(validos, productoId, r));
+                    const v = r.anulado || r.tipo === "consulta" ? null : variacionMismoProveedor(pagados, productoId, r);
                     return (
                       <tr key={r.id} className={cx("border-t border-gray-100", r.anulado && "text-gray-400 line-through")}>
                         <td className="px-3 py-2 whitespace-nowrap">{fechaCorta(r.fecha)}</td>
                         <td className="px-3 py-2">
                           {nombresProv.get(r.proveedor_id)}
+                          {r.tipo === "consulta" && <span className="ml-1 rounded bg-blue-100 px-1 text-xs font-bold text-azul">CONSULTADO</span>}
                           <span className="block text-xs text-gray-500">
-                            {numero(r.cantidad)} {etiquetaUnidad(r.unidad, r.cantidad)}
+                            {r.tipo === "consulta" ? `por ${etiquetaUnidad(r.unidad, 1)}` : `${numero(r.cantidad)} ${etiquetaUnidad(r.unidad, r.cantidad)}`}
                             {r.unidades_por_bulto ? ` x${numero(r.unidades_por_bulto)}` : ""}
                             {r.descuento_pct ? ` · desc ${numero(r.descuento_pct)}%` : ""}
                           </span>
@@ -208,7 +216,7 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
                           {pesos(r.precio_neto)}
                           {r.costo_unitario != null && r.unidades_por_bulto ? <span className="block text-xs font-normal text-gray-500">{pesos(r.costo_unitario)} c/u</span> : null}
                         </td>
-                        <td className="px-3 py-2">{r.anulado ? "Anulado" : <IndicadorVariacion v={v} compacto />}</td>
+                        <td className="px-3 py-2">{r.anulado ? "Anulado" : r.tipo === "consulta" ? <span className="text-sm text-gray-500">No es compra</span> : <IndicadorVariacion v={v} compacto textoNuevo="Primera en ese mayorista" />}</td>
                       </tr>
                     );
                   })}

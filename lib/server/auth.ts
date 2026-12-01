@@ -4,7 +4,11 @@ import { cookies } from "next/headers";
 import type { Rol } from "../tipos";
 
 export const COOKIE = "sjc_sesion";
-const DURACION_SEG = 60 * 60 * 24 * 400; // ~13 meses: sesión persistente
+// Sesión deslizante: dura 90 días desde el último uso y se renueva sola (máximo que permiten los navegadores: 400).
+const DURACION_SEG = 60 * 60 * 24 * 90;
+const RENOVAR_DESPUES_SEG = 60 * 60 * 24 * 7;
+// Enlace de instalación (para el ícono en la pantalla de inicio): firmado y con vencimiento, no es la clave permanente.
+const INSTALACION_SEG = 60 * 60 * 24 * 30;
 
 function secreto() {
   const s = process.env.SESSION_SECRET;
@@ -43,14 +47,45 @@ export async function crearSesion(rol: Rol): Promise<string> {
 }
 
 export async function leerSesion(token: string | undefined): Promise<Rol | null> {
+  return (await leerSesionCompleta(token))?.rol ?? null;
+}
+
+export async function leerSesionCompleta(token: string | undefined): Promise<{ rol: Rol; iat: number } | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secreto(), { algorithms: ["HS256"] });
     if ((payload.v ?? "1") !== (process.env.SESSION_VERSION ?? "1")) return null;
+    if (payload.tipo === "instalar") return null; // un enlace de instalación no es una sesión
+    const rol = payload.rol === "dueno" || payload.rol === "comprador" ? payload.rol : null;
+    return rol ? { rol, iat: Number(payload.iat ?? 0) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function crearEnlaceInstalacion(rol: Rol): Promise<string> {
+  return new SignJWT({ rol, tipo: "instalar", v: process.env.SESSION_VERSION ?? "1" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${INSTALACION_SEG}s`)
+    .sign(secreto());
+}
+
+export async function leerEnlaceInstalacion(token: string): Promise<Rol | null> {
+  try {
+    const { payload } = await jwtVerify(token, secreto(), { algorithms: ["HS256"] });
+    if (payload.tipo !== "instalar" || (payload.v ?? "1") !== (process.env.SESSION_VERSION ?? "1")) return null;
     return payload.rol === "dueno" || payload.rol === "comprador" ? payload.rol : null;
   } catch {
     return null;
   }
+}
+
+/** Arma el encabezado Set-Cookie de la sesión. */
+export function cookieSesion(token: string): string {
+  const partes = [`${COOKIE}=${token}`, "Path=/", `Max-Age=${DURACION_SEG}`, "HttpOnly", "SameSite=Lax"];
+  if (process.env.NODE_ENV === "production") partes.push("Secure");
+  return partes.join("; ");
 }
 
 export const opcionesCookie = {
@@ -63,7 +98,17 @@ export const opcionesCookie = {
 
 export async function rolActual(): Promise<Rol | null> {
   const c = await cookies();
-  return leerSesion(c.get(COOKIE)?.value);
+  const s = await leerSesionCompleta(c.get(COOKIE)?.value);
+  if (!s) return null;
+  // renovación: si la sesión tiene más de 7 días, se emite una nueva (90 días más desde hoy)
+  if (Date.now() / 1000 - s.iat > RENOVAR_DESPUES_SEG) {
+    try {
+      c.set(COOKIE, await crearSesion(s.rol), opcionesCookie);
+    } catch {
+      /* en algunos contextos no se puede escribir la cookie: no pasa nada */
+    }
+  }
+  return s.rol;
 }
 
 export class ErrorHttp extends Error {

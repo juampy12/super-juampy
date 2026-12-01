@@ -1,12 +1,15 @@
 "use client";
 import { useState } from "react";
 import { pesos } from "@/lib/calculos";
-import { useApp } from "@/lib/cliente/store";
+import { borrarDatosLocales, encolar, useApp } from "@/lib/cliente/store";
+import { setProveedorActivo, useProveedorActivo } from "@/lib/cliente/proveedorActivo";
+import { uuid } from "@/lib/calculos";
 import type { Item } from "@/lib/tipos";
 import { Dictado, Microfono } from "../Dictado";
 import { AgregarManual } from "../Productos";
-import { EstadoSync, Hoja, cx } from "../ui";
-import { SIN_PRECIOS } from "./comun";
+import { BotonWhatsApp, ErroresPendientes, EstadoSync, Hoja, cx } from "../ui";
+import { SIN_PRECIOS, useNombresProveedor } from "./comun";
+import { ElegirProveedor } from "./ElegirProveedor";
 import { Jornada } from "./Jornada";
 import { ListaCompras } from "./ListaCompras";
 import { Precios } from "./Precios";
@@ -21,6 +24,10 @@ export function ModoComprador({ onModoDueno }: { onModoDueno: () => void }) {
   const [manual, setManual] = useState(false);
   const [menu, setMenu] = useState(false);
   const [productoPrecios, setProductoPrecios] = useState<string | null>(null);
+  const [eligiendoProv, setEligiendoProv] = useState(false);
+  const activo = useProveedorActivo();
+  const nombresProv = useNombresProveedor();
+  const nombreActivo = activo ? nombresProv.get(activo) : undefined;
   const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
   const precios = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
   const jornada = useApp((e) => e.datos?.jornada ?? null);
@@ -45,6 +52,10 @@ export function ModoComprador({ onModoDueno }: { onModoDueno: () => void }) {
             ⋯
           </button>
         </div>
+        <button onClick={() => setEligiendoProv(true)} className={cx("mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl px-3 py-2 text-left", nombreActivo ? "bg-azul text-white" : "border-2 border-dashed border-azul text-azul")}>
+          <span className="text-base font-bold">🏪 {nombreActivo ? `Comprando en ${nombreActivo}` : "Elegí en qué mayorista estás"}</span>
+          <span className="text-sm font-semibold opacity-90">{nombreActivo ? "Cambiar" : "Elegir"}</span>
+        </button>
         <div className="px-3 pb-2">
           <div className="flex justify-between text-sm font-semibold text-gray-600">
             <span>
@@ -57,6 +68,7 @@ export function ModoComprador({ onModoDueno }: { onModoDueno: () => void }) {
           </div>
         </div>
       </header>
+      <ErroresPendientes />
 
       <main className="flex-1 p-3 pb-44">
         {pestana === "lista" && (
@@ -102,6 +114,20 @@ export function ModoComprador({ onModoDueno }: { onModoDueno: () => void }) {
       </nav>
 
       {dictando && <Dictado onCerrar={() => setDictando(false)} titulo="Dictar productos o cambios" />}
+      {eligiendoProv && (
+        <ElegirProveedor
+          onCerrar={() => setEligiendoProv(false)}
+          onElegir={(id, nombreNuevo) => {
+            if (id) setProveedorActivo(id);
+            else if (nombreNuevo) {
+              const nuevoId = uuid();
+              encolar({ tipo: "proveedor.upsert", datos: { id: nuevoId, nombre: nombreNuevo } });
+              setProveedorActivo(nuevoId);
+            }
+            setEligiendoProv(false);
+          }}
+        />
+      )}
       {manual && <AgregarManual onCerrar={() => setManual(false)} />}
       <Hoja abierta={menu} onCerrar={() => setMenu(false)} titulo="Opciones">
         <div className="flex flex-col gap-3">
@@ -114,8 +140,16 @@ export function ModoComprador({ onModoDueno }: { onModoDueno: () => void }) {
           >
             👴 Ver como lo ve papá (modo dueño)
           </button>
+          <BotonWhatsApp items={items} />
           <a href="/api/exportar?tipo=historial" className="rounded-2xl border-2 border-gray-200 bg-white px-4 py-4 text-lg font-bold">
             ⬇ Exportar historial de precios (Excel / CSV)
+          </a>
+          <a
+            href="/salir"
+            onClick={() => borrarDatosLocales()}
+            className="rounded-2xl border-2 border-rojo bg-white px-4 py-4 text-lg font-bold text-rojo"
+          >
+            Cerrar sesión en este celular
           </a>
         </div>
       </Hoja>

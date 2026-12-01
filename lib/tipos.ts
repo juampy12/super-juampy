@@ -58,6 +58,11 @@ export interface Precio {
   importe_total: number;
   costo_unitario: number | null;
   anulado: boolean;
+  /** Cuánto descontó de la lista, en la unidad del renglón (null = registros viejos: igual a cantidad). */
+  cantidad_lista?: number | null;
+  /** "consulta" = precio preguntado sin comprar: no suma gastos ni toca la lista. */
+  tipo?: "compra" | "consulta";
+  notas?: string | null;
 }
 
 export interface Jornada {
@@ -78,7 +83,10 @@ export interface ResumenProductoJornada {
   precio_anterior: number | null;
   variacion_pct: number | null;
   diferencia_comparable: number | null;
+  /** Variación contra la compra anterior en el MISMO proveedor. */
   tendencia: "sube" | "baja" | "igual" | "nuevo";
+  /** Mejor precio conocido en OTRO proveedor (pagado o consultado), si es comparable. */
+  mejor_otro?: { proveedor: string; valor: number; fecha: string; tipo: "compra" | "consulta"; diferencia_pct: number | null } | null;
 }
 
 export interface ResumenJornada {
@@ -101,6 +109,7 @@ export interface Estado {
   productos: Producto[];
   proveedores: Proveedor[];
   precios: Precio[];
+  consultas: Precio[];
   jornada: Jornada | null;
   servidor_at: string;
   realtime: { url: string; key: string; topic: string } | null;
@@ -110,7 +119,7 @@ export interface Estado {
 
 export type Op =
   | { id: string; ts: number; tipo: "item.upsert"; datos: Partial<Item> & { id: string } }
-  | { id: string; ts: number; tipo: "item.sumar"; datos: { id: string; delta: number } }
+  | { id: string; ts: number; tipo: "item.sumar"; datos: { id: string; delta: number; unidad?: string | null } }
   | { id: string; ts: number; tipo: "item.borrar"; datos: { id: string } }
   | { id: string; ts: number; tipo: "proveedor.upsert"; datos: { id: string; nombre: string; telefono?: string | null; notas?: string | null } }
   | {
@@ -132,9 +141,33 @@ export type Op =
         precio_unidad_compra: number;
         descuento_pct: number;
         fecha: string;
+        /** Cantidad que se descuenta del renglón de la lista, en SU unidad. null = no descontar. */
+        cantidad_lista: number | null;
       };
     }
   | { id: string; ts: number; tipo: "precio.anular"; datos: { id: string } }
+  | {
+      id: string;
+      ts: number;
+      tipo: "consulta.registrar";
+      datos: {
+        id: string;
+        item_id: string | null;
+        producto_id: string | null;
+        nombre: string;
+        marca: string | null;
+        presentacion: string | null;
+        proveedor_id: string;
+        proveedor_nombre: string;
+        unidad: string | null;
+        unidades_por_bulto: number | null;
+        precio_unidad_compra: number;
+        descuento_pct: number;
+        fecha: string;
+        notas: string | null;
+      };
+    }
+  | { id: string; ts: number; tipo: "consulta.anular"; datos: { id: string } }
   | { id: string; ts: number; tipo: "jornada.iniciar"; datos: { id: string } }
   | { id: string; ts: number; tipo: "jornada.finalizar"; datos: { id: string } };
 

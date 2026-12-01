@@ -41,8 +41,8 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
       <div className="grid grid-cols-2 gap-3">
         <TarjetaNumero titulo={enCurso ? "Gastado hasta ahora" : "Total invertido"} valor={pesos(r.total)} color="azul" />
         <TarjetaNumero titulo="Compras" valor={r.productos.length} />
-        <TarjetaNumero titulo="▲ Aumentaron" valor={r.aumentaron} color="rojo" chico />
-        <TarjetaNumero titulo="▼ Bajaron" valor={r.bajaron} color="verde" chico />
+        <TarjetaNumero titulo="▲ Subieron (mismo mayorista)" valor={r.aumentaron} color="rojo" chico />
+        <TarjetaNumero titulo="▼ Bajaron (mismo mayorista)" valor={r.bajaron} color="verde" chico />
       </div>
       {r.productos.some((p) => p.diferencia_comparable != null) && (
         <div className={cx("rounded-2xl border-2 p-4 text-lg font-semibold", ahorro ? "border-green-300 bg-green-50 text-green-900" : r.diferencia_total > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-gray-200 bg-white")}>
@@ -84,12 +84,21 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
                 <div className="mt-1">
                   <IndicadorVariacion
                     compacto
+                    textoNuevo="Primera compra en este mayorista"
                     v={{ tendencia: p.tendencia, pct: p.variacion_pct, diferencia: null, base: null, anterior: p.precio_anterior != null ? ({} as Precio) : null, valor_anterior: p.precio_anterior, valor_actual: p.precio_neto } as Variacion}
                   />
                   {p.diferencia_comparable != null && p.diferencia_comparable !== 0 && (
                     <span className="ml-2 text-sm text-gray-600">
                       {p.diferencia_comparable > 0 ? "+" : "−"}
                       {pesos(Math.abs(p.diferencia_comparable))} en total
+                    </span>
+                  )}
+                  {p.mejor_otro && p.mejor_otro.diferencia_pct != null && Math.abs(p.mejor_otro.diferencia_pct) >= 0.5 && (
+                    <span className={cx("mt-1 block text-sm", p.mejor_otro.diferencia_pct > 0 ? "text-sube" : "text-baja")}>
+                      {p.mejor_otro.diferencia_pct > 0
+                        ? `En ${p.mejor_otro.proveedor} estaba ${numero(p.mejor_otro.diferencia_pct, 1)}% más barato`
+                        : `${numero(-p.mejor_otro.diferencia_pct, 1)}% más barato que ${p.mejor_otro.proveedor}`}{" "}
+                      ({p.mejor_otro.tipo === "consulta" ? "consultado" : "pagado"} {fechaCorta(p.mejor_otro.fecha)})
                     </span>
                   )}
                 </div>

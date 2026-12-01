@@ -1,5 +1,5 @@
 import { exigirRol, respuestaError } from "@/lib/server/auth";
-import { preciosEnRango, productosYProveedores, todosLosPrecios } from "@/lib/server/datos";
+import { preciosEnRango, productosYProveedores, todasLasConsultas, todosLosPrecios } from "@/lib/server/datos";
 import { db } from "@/lib/server/supabase";
 import { armarCsv, fechaAR } from "@/lib/csv";
 import type { ResumenJornada } from "@/lib/tipos";
@@ -44,22 +44,25 @@ export async function GET(req: Request) {
     // historial de compras (todo, o un rango)
     const desde = u.searchParams.get("desde");
     const hasta = u.searchParams.get("hasta");
-    const precios = desde && hasta ? await preciosEnRango(desde, hasta, u.searchParams.get("proveedor")) : await todosLosPrecios();
+    const compras = desde && hasta ? await preciosEnRango(desde, hasta, u.searchParams.get("proveedor")) : await todosLosPrecios();
+    const consultas = await todasLasConsultas(desde, hasta);
+    const precios = [...compras, ...consultas].sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
     const { productos, proveedores } = await productosYProveedores();
     const prod = new Map(productos.map((p) => [p.id, p]));
     const prov = new Map(proveedores.map((p) => [p.id, p.nombre]));
     const filas = precios.map((r) => {
       const p = prod.get(r.producto_id);
+      const consulta = r.tipo === "consulta";
       return [
-        fechaAR(r.fecha), p?.nombre ?? "", p?.marca ?? "", p?.presentacion ?? "", prov.get(r.proveedor_id) ?? "",
-        r.cantidad, r.unidad ?? "", r.unidades_por_bulto, r.precio_unidad_compra, r.descuento_pct, r.precio_neto,
-        r.costo_unitario, r.importe_total, r.anulado ? "ANULADO" : "",
+        fechaAR(r.fecha), consulta ? "Precio consultado" : "Compra", p?.nombre ?? "", p?.marca ?? "", p?.presentacion ?? "", prov.get(r.proveedor_id) ?? "",
+        consulta ? "" : r.cantidad, r.unidad ?? "", r.unidades_por_bulto, r.precio_unidad_compra, r.descuento_pct, r.precio_neto,
+        r.costo_unitario, consulta ? "" : r.importe_total, r.anulado ? "ANULADO" : "",
       ];
     });
     return archivo(
       `historial-compras-${new Date().toISOString().slice(0, 10)}.csv`,
       armarCsv(
-        ["Fecha", "Producto", "Marca", "Presentación", "Proveedor", "Cantidad", "Unidad", "Unid. por bulto", "Precio lista", "Desc. %", "Precio neto", "Costo unitario", "Importe", "Estado"],
+        ["Fecha", "Tipo", "Producto", "Marca", "Presentación", "Proveedor", "Cantidad", "Unidad", "Unid. por bulto", "Precio lista", "Desc. %", "Precio neto", "Costo unitario", "Importe", "Estado"],
         filas,
       ),
     );

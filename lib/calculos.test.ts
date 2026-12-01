@@ -174,15 +174,18 @@ describe("resumen de jornada", () => {
   });
 });
 
-describe("resumen: dos compras del mismo producto en la misma jornada", () => {
-  it("la segunda se compara con la primera", () => {
+describe("resumen: dos compras del mismo producto en la misma jornada, distinto proveedor", () => {
+  it("cada una se compara con su propio proveedor y aparte se informa el mejor de otro", () => {
     const hoy = [
       precio({ id: "a", proveedor_id: "A", precio_neto: 20000, cantidad: 10, importe_total: 200000, jornada_id: "J", fecha: "2026-11-30T10:00:00Z" }),
       precio({ id: "b", proveedor_id: "B", precio_neto: 22000, cantidad: 1, importe_total: 22000, jornada_id: "J", fecha: "2026-11-30T11:00:00Z" }),
     ];
-    const r = resumirJornada({ jornada_id: "J", fecha: "2026-11-30", precios: hoy, proveedores: [], nombres: new Map(), items: [] });
-    expect(r.nuevos).toBe(1);
-    expect(r.aumentaron).toBe(1);
-    expect(r.productos[1].variacion_pct).toBe(10);
+    const r = resumirJornada({
+      jornada_id: "J", fecha: "2026-11-30", precios: hoy, nombres: new Map(), items: [],
+      proveedores: [{ id: "A", nombre: "Mayorista A", telefono: null, notas: null, activo: true }, { id: "B", nombre: "Mayorista B", telefono: null, notas: null, activo: true }],
+    });
+    expect(r.nuevos).toBe(2); // primera compra en cada proveedor
+    expect(r.productos[1].mejor_otro?.proveedor).toBe("Mayorista A");
+    expect(r.productos[1].mejor_otro?.diferencia_pct).toBe(10); // B pagó 10% más que A
   });
 });

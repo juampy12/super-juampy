@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { etiquetaUnidad, numero, parseNumeroAR, pesos, porcentaje, UNIDADES_PRINCIPALES, type Variacion } from "@/lib/calculos";
-import { useApp } from "@/lib/cliente/store";
+import { descartarError, reintentarError, useApp } from "@/lib/cliente/store";
+import { textoParaWhatsApp } from "@/lib/lista";
+import type { Item } from "@/lib/tipos";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -149,11 +151,11 @@ export function Etiqueta({ children }: { children: ReactNode }) {
 }
 
 /** Indicador de variación de precio: color + flecha + texto (no depende solo del color). */
-export function IndicadorVariacion({ v, compacto }: { v: Variacion | null; compacto?: boolean }) {
+export function IndicadorVariacion({ v, compacto, textoNuevo = "Primera compra registrada" }: { v: Variacion | null; compacto?: boolean; textoNuevo?: string }) {
   if (!v || v.tendencia === "nuevo") {
     return (
       <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2 py-1 text-sm font-semibold text-azul">
-        ★ {v?.anterior ? "No comparable (otra presentación)" : "Primera compra registrada"}
+        {v?.no_comparable ? "≠ No comparable (otra presentación o contenido sin cargar)" : `★ ${textoNuevo}`}
       </span>
     );
   }
@@ -183,14 +185,16 @@ export function EstadoSync() {
   const online = useApp((e) => e.online);
   const cola = useApp((e) => e.cola.length);
   const sincronizando = useApp((e) => e.sincronizando);
-  if (!online)
+  const errores = useApp((e) => e.errores.length);
+  if (errores) return <span className="whitespace-nowrap rounded-full bg-red-100 px-3 py-1 text-sm font-bold text-rojo">⚠ {errores} sin guardar</span>;
+  if (cola)
     return (
-      <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">
-        Sin internet{cola ? ` · ${cola} sin enviar` : ""}
+      <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800" title="Guardado en este celular, falta enviarlo">
+        📱 {cola} en el celular{!online ? " · sin internet" : sincronizando ? " · enviando" : ""}
       </span>
     );
-  if (cola || sincronizando) return <span className="whitespace-nowrap rounded-full bg-blue-100 px-3 py-1 text-sm font-bold text-azul">Guardando…</span>;
-  return <span className="whitespace-nowrap rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-800">✓ Guardado</span>;
+  if (!online) return <span className="whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">Sin internet</span>;
+  return <span className="whitespace-nowrap rounded-full bg-green-100 px-3 py-1 text-sm font-bold text-green-800">☁ Todo guardado</span>;
 }
 
 export function Avisos() {
@@ -234,5 +238,43 @@ export function Cargando({ texto = "Cargando…" }: { texto?: string }) {
       <span className="girar inline-block h-6 w-6 rounded-full border-4 border-gray-300 border-t-azul" />
       {texto}
     </div>
+  );
+}
+
+/** Cambios que el servidor rechazó: quedan a la vista hasta reintentar o descartar. */
+export function ErroresPendientes() {
+  const errores = useApp((e) => e.errores);
+  if (!errores.length) return null;
+  return (
+    <div className="mx-3 mt-2 flex flex-col gap-2 rounded-2xl border-2 border-rojo bg-red-50 p-3" role="alert">
+      <div className="font-bold text-rojo">⚠ {errores.length === 1 ? "Un cambio no se pudo guardar" : `${errores.length} cambios no se pudieron guardar`}</div>
+      {errores.map((e) => (
+        <div key={e.op.id} className="rounded-xl bg-white p-2">
+          <div className="font-semibold">{e.descripcion}</div>
+          <div className="text-sm text-gray-600">{e.mensaje}</div>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => reintentarError(e.op.id)} className="rounded-lg bg-azul px-3 py-2 text-sm font-bold text-white">
+              Reintentar
+            </button>
+            <button onClick={() => descartarError(e.op.id)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-bold">
+              Descartar
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function BotonWhatsApp({ items, className }: { items: Item[]; className?: string }) {
+  return (
+    <a
+      href={`https://wa.me/?text=${encodeURIComponent(textoParaWhatsApp(items))}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cx("inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-green-600 bg-white px-4 py-3 text-lg font-bold text-green-700 active:bg-green-50", className)}
+    >
+      <span aria-hidden>💬</span> Compartir por WhatsApp
+    </a>
   );
 }

@@ -91,12 +91,6 @@ export function etiquetaUnidad(u: string | null | undefined, cantidad = 2): stri
   return PLURALES[n] ?? n;
 }
 
-/** Unidades que se compran sueltas: su precio ya es precio por unidad. */
-function esUnidadSuelta(u: string | null | undefined) {
-  const n = normalizarUnidad(u);
-  return n === "unidad" || n === "kilo";
-}
-
 // ---------- Números en formato argentino ----------
 
 export function parseNumeroAR(entrada: string | number | null | undefined): number | null {
@@ -141,6 +135,76 @@ export function redondear(n: number, dec = 2): number {
   return Math.round((n + Number.EPSILON) * f) / f;
 }
 
+// ---------- Clases de unidad ----------
+//
+// - "agrupada": trae varias unidades adentro (caja, bulto, fardo, pack, cajón, display, maple, docena).
+//   Su contenido solo se conoce si se cargó "unidades por bulto" (la docena siempre trae 12).
+// - "pieza": una unidad física que se puede contar (unidad, botella, lata). Son intercambiables 1 a 1.
+// - "envase": un envase individual cuyo contenido no se cuenta en unidades (paquete, bolsa, bidón, sobre…).
+//   Solo se compara consigo mismo.
+// - "peso": kilo. Nunca se mezcla con unidades físicas.
+
+const AGRUPADAS = new Set(["caja", "bulto", "fardo", "pack", "cajon", "display", "maple", "docena"]);
+const PIEZAS = new Set(["unidad", "botella", "lata"]);
+const PESO = new Set(["kilo"]);
+
+export type TipoUnidad = "agrupada" | "pieza" | "envase" | "peso";
+
+export function tipoUnidad(u: string | null | undefined): TipoUnidad | null {
+  const n = normalizarUnidad(u);
+  if (!n) return null;
+  if (AGRUPADAS.has(n)) return "agrupada";
+  if (PIEZAS.has(n)) return "pieza";
+  if (PESO.has(n)) return "peso";
+  return "envase";
+}
+
+export function esAgrupada(u: string | null | undefined) {
+  return tipoUnidad(u) === "agrupada";
+}
+
+/**
+ * Cuántas unidades físicas trae una unidad de compra, si se sabe.
+ * docena = 12; caja/bulto/… = lo cargado en "unidades por bulto"; unidad/botella/lata = 1.
+ * Paquetes, bolsas, kilos, etc. no se cuentan en unidades físicas: null.
+ */
+export function contenidoEnUnidades(unidad: string | null | undefined, unidades_por_bulto: number | null | undefined): number | null {
+  const n = normalizarUnidad(unidad);
+  if (!n) return null;
+  if (PIEZAS.has(n)) return 1;
+  if (n === "docena") return unidades_por_bulto && unidades_por_bulto > 0 ? unidades_por_bulto : 12;
+  if (AGRUPADAS.has(n)) return unidades_por_bulto && unidades_por_bulto > 0 ? unidades_por_bulto : null;
+  return null;
+}
+
+export interface UnidadConContenido {
+  unidad: string | null;
+  unidades_por_bulto: number | null;
+}
+
+/**
+ * Convierte una cantidad de una unidad a otra SOLO si hay una equivalencia comprobada.
+ * Devuelve null cuando no se puede convertir (nunca adivina).
+ * Ej: 24 botellas -> cajas x6 = 4; 2 docenas -> unidades = 24; 3 bultos (sin contenido) -> cajas = null; kilos -> paquetes = null.
+ */
+export function convertirCantidad(cantidad: number, desde: UnidadConContenido, hacia: UnidadConContenido): number | null {
+  const d = normalizarUnidad(desde.unidad);
+  const h = normalizarUnidad(hacia.unidad);
+  if (d === h) {
+    // misma unidad: si son agrupadas con contenidos distintos conocidos, se pasa por unidades
+    if (d && AGRUPADAS.has(d)) {
+      const cd = contenidoEnUnidades(d, desde.unidades_por_bulto);
+      const ch = contenidoEnUnidades(h, hacia.unidades_por_bulto);
+      if (cd != null && ch != null && cd !== ch) return redondear((cantidad * cd) / ch, 4);
+    }
+    return cantidad;
+  }
+  const cd = contenidoEnUnidades(d, desde.unidades_por_bulto);
+  const ch = contenidoEnUnidades(h, hacia.unidades_por_bulto);
+  if (cd == null || ch == null) return null;
+  return redondear((cantidad * cd) / ch, 4);
+}
+
 // ---------- Cálculo de una compra ----------
 
 export interface DatosCompra {
@@ -154,43 +218,49 @@ export interface DatosCompra {
 export interface ResultadoCompra {
   precio_neto: number;
   importe_total: number;
+  /** Precio por unidad física (agrupada con contenido conocido o pieza) o por kilo. null si no se puede saber. */
   costo_unitario: number | null;
 }
 
 export function calcularCompra(d: DatosCompra): ResultadoCompra {
   const desc = Math.min(Math.max(d.descuento_pct || 0, 0), 100);
-  const precio_neto = redondear(d.precio_unidad_compra * (1 - desc / 100), 4);
-  const importe_total = redondear(precio_neto * d.cantidad, 2);
+  const neto = redondear(d.precio_unidad_compra * (1 - desc / 100), 4);
+  const importe_total = redondear(neto * d.cantidad, 2);
   let costo_unitario: number | null = null;
-  if (d.unidades_por_bulto && d.unidades_por_bulto > 0) {
-    costo_unitario = redondear(precio_neto / d.unidades_por_bulto, 4);
-  } else if (esUnidadSuelta(d.unidad)) {
-    costo_unitario = precio_neto;
-  }
-  return { precio_neto: redondear(precio_neto, 2), importe_total, costo_unitario };
+  const contenido = contenidoEnUnidades(d.unidad, d.unidades_por_bulto);
+  if (contenido != null) costo_unitario = redondear(neto / contenido, 4);
+  else if (tipoUnidad(d.unidad) === "peso") costo_unitario = neto; // por kilo
+  return { precio_neto: redondear(neto, 2), importe_total, costo_unitario };
 }
 
 // ---------- Comparaciones ----------
 
-type RegistroComparable = Pick<
-  Precio,
-  "precio_neto" | "costo_unitario" | "unidad" | "unidades_por_bulto"
->;
+type RegistroComparable = Pick<Precio, "precio_neto" | "costo_unitario" | "unidad" | "unidades_por_bulto">;
 
 export type BaseComparacion = "unidad" | "bulto";
 
 /**
- * Devuelve cómo comparar dos registros, o null si no son comparables.
- * - Si ambos tienen costo unitario: se compara por unidad (sirve aunque cambie la cantidad por bulto).
- * - Si no, solo se comparan si son la misma unidad de compra con la misma cantidad por bulto.
+ * Cómo comparar dos precios del MISMO producto, o null si no se puede comparar sin inventar.
+ * - Misma unidad sin contenido que contar (paquete, bolsa, kilo, unidad): precio contra precio ("bulto").
+ * - Misma unidad agrupada: solo si se conoce el contenido de las dos. Igual contenido -> "bulto"; distinto -> por unidad.
+ * - Unidades distintas: por unidad física si las dos lo permiten (ej. caja x6 contra botella). Nunca kilos contra unidades.
  */
 export function baseComparable(a: RegistroComparable, b: RegistroComparable): BaseComparacion | null {
-  const mismaPresentacion =
-    normalizarUnidad(a.unidad) === normalizarUnidad(b.unidad) &&
-    (a.unidades_por_bulto ?? null) === (b.unidades_por_bulto ?? null);
-  // Misma unidad de compra y mismo contenido: se compara el precio de la caja/bulto tal cual.
-  if (mismaPresentacion) return "bulto";
-  // Cambió la presentación: se compara el costo por unidad si se conoce.
+  const ua = normalizarUnidad(a.unidad);
+  const ub = normalizarUnidad(b.unidad);
+  const ta = tipoUnidad(ua);
+  const tb = tipoUnidad(ub);
+  if ((ta === "peso") !== (tb === "peso")) return null;
+  if (ua === ub) {
+    if (ta === "agrupada") {
+      const ca = contenidoEnUnidades(ua, a.unidades_por_bulto);
+      const cb = contenidoEnUnidades(ub, b.unidades_por_bulto);
+      if (ca == null || cb == null) return null; // bultos de contenido desconocido: no se comparan
+      return ca === cb ? "bulto" : "unidad";
+    }
+    return "bulto";
+  }
+  if (ta === "envase" || tb === "envase") return null;
   if (a.costo_unitario != null && b.costo_unitario != null) return "unidad";
   return null;
 }
@@ -205,6 +275,8 @@ export interface Variacion {
   tendencia: Tendencia;
   base: BaseComparacion | null;
   anterior: Precio | null;
+  /** true cuando hay un precio anterior pero no se puede comparar (otra presentación o contenido desconocido) */
+  no_comparable?: boolean;
   valor_anterior: number | null;
   valor_actual: number;
   diferencia: number | null;
@@ -217,7 +289,7 @@ export function calcularVariacion(actual: RegistroComparable, anterior: Precio |
   }
   const base = baseComparable(actual, anterior);
   if (!base) {
-    return { tendencia: "nuevo", base: null, anterior, valor_anterior: null, valor_actual: actual.precio_neto, diferencia: null, pct: null };
+    return { tendencia: "nuevo", base: null, anterior, no_comparable: true, valor_anterior: null, valor_actual: actual.precio_neto, diferencia: null, pct: null };
   }
   const va = valor(anterior, base);
   const vn = valor(actual, base);
@@ -227,7 +299,9 @@ export function calcularVariacion(actual: RegistroComparable, anterior: Precio |
   return { tendencia, base, anterior, valor_anterior: va, valor_actual: vn, diferencia, pct };
 }
 
-/** Registros válidos de un producto, del más nuevo al más viejo. */
+const esConsulta = (p: Precio) => p.tipo === "consulta";
+
+/** Registros válidos de un producto (compras y consultas), del más nuevo al más viejo. */
 export function historialProducto(precios: Precio[], producto_id: string): Precio[] {
   return precios
     .filter((p) => p.producto_id === producto_id && !p.anulado)
@@ -235,15 +309,18 @@ export function historialProducto(precios: Precio[], producto_id: string): Preci
 }
 
 /**
- * Último precio comparable anterior a `actual` (cualquier proveedor).
- * Si `actual` es un borrador sin fecha/id, toma el último registrado.
+ * Último precio PAGADO anterior a `actual` que se pueda comparar.
+ * Con `proveedor_id` busca solo en ese proveedor (variación histórica del mismo proveedor).
  */
 export function precioAnterior(
   precios: Precio[],
   producto_id: string,
   actual?: { id?: string; fecha?: string } & RegistroComparable,
+  opciones: { proveedor_id?: string; incluirConsultas?: boolean } = {},
 ): Precio | null {
   const hist = historialProducto(precios, producto_id).filter((p) => {
+    if (!opciones.incluirConsultas && esConsulta(p)) return false;
+    if (opciones.proveedor_id && p.proveedor_id !== opciones.proveedor_id) return false;
     if (!actual) return true;
     if (actual.id && p.id === actual.id) return false;
     if (actual.fecha && p.fecha > actual.fecha) return false;
@@ -253,8 +330,17 @@ export function precioAnterior(
   return hist.find((p) => baseComparable(actual, p) !== null) ?? hist[0] ?? null;
 }
 
-export function ultimoPrecio(precios: Precio[], producto_id: string): Precio | null {
-  return historialProducto(precios, producto_id)[0] ?? null;
+/** Variación contra la compra anterior en el mismo proveedor. */
+export function variacionMismoProveedor(
+  precios: Precio[],
+  producto_id: string,
+  actual: { id?: string; fecha?: string; proveedor_id: string } & RegistroComparable,
+): Variacion {
+  return calcularVariacion(actual, precioAnterior(precios, producto_id, actual, { proveedor_id: actual.proveedor_id }));
+}
+
+export function ultimoPrecio(precios: Precio[], producto_id: string, opciones: { incluirConsultas?: boolean } = {}): Precio | null {
+  return historialProducto(precios, producto_id).filter((p) => opciones.incluirConsultas || !esConsulta(p))[0] ?? null;
 }
 
 export interface FilaComparador {
@@ -267,31 +353,24 @@ export interface FilaComparador {
   pct_vs_minimo: number | null;
 }
 
-/** Último precio de cada proveedor para un producto, marcando el más barato. */
-export function compararProveedores(precios: Precio[], producto_id: string): FilaComparador[] {
-  const hist = historialProducto(precios, producto_id);
+/**
+ * Último precio conocido (pagado o consultado) de cada proveedor, comparado contra una referencia
+ * (el precio que se está cargando, o el más reciente). Las filas que no se pueden comparar quedan con valor null.
+ */
+export function compararProveedores(registros: Precio[], producto_id: string, referencia?: RegistroComparable, hasta?: string): FilaComparador[] {
+  const hist = historialProducto(registros, producto_id).filter((p) => !hasta || p.fecha <= hasta);
   const ultimos = new Map<string, Precio>();
   for (const p of hist) if (!ultimos.has(p.proveedor_id)) ultimos.set(p.proveedor_id, p);
   const lista = [...ultimos.values()];
   if (lista.length === 0) return [];
-
-  const ref = lista[0];
-  const todosIguales = lista.every((p) => baseComparable(ref, p) === "bulto");
-  const todosUnitarios = lista.every((p) => p.costo_unitario != null);
-  const filas: FilaComparador[] = lista.map((p) => {
-    let base: BaseComparacion | null = null;
-    if (todosIguales) base = "bulto";
-    else if (todosUnitarios) base = "unidad";
-    else if (baseComparable(ref, p) === "bulto") base = "bulto";
-    return {
-      proveedor_id: p.proveedor_id,
-      registro: p,
-      base,
-      valor: base ? valor(p, base) : null,
-      es_minimo: false,
-      diferencia_vs_minimo: null,
-      pct_vs_minimo: null,
-    };
+  const ref = referencia ?? lista[0];
+  const bases = lista.map((p) => baseComparable(ref, p));
+  // si alguna fila necesita comparar por unidad, todas las comparables se comparan por unidad
+  const porUnidad = bases.some((b) => b === "unidad");
+  const filas: FilaComparador[] = lista.map((p, i) => {
+    let base: BaseComparacion | null = bases[i];
+    if (base && porUnidad) base = p.costo_unitario != null && ref.costo_unitario != null ? "unidad" : null;
+    return { proveedor_id: p.proveedor_id, registro: p, base, valor: base ? valor(p, base) : null, es_minimo: false, diferencia_vs_minimo: null, pct_vs_minimo: null };
   });
   const comparables = filas.filter((f) => f.valor != null);
   if (comparables.length > 0) {
@@ -306,8 +385,11 @@ export function compararProveedores(precios: Precio[], producto_id: string): Fil
 }
 
 /** Cantidad de "unidades comparables" de una compra, para calcular diferencias de dinero. */
-export function cantidadComparable(r: Pick<Precio, "cantidad" | "unidades_por_bulto">, base: BaseComparacion): number {
-  if (base === "unidad" && r.unidades_por_bulto && r.unidades_por_bulto > 0) return r.cantidad * r.unidades_por_bulto;
+export function cantidadComparable(r: Pick<Precio, "cantidad" | "unidades_por_bulto" | "unidad">, base: BaseComparacion): number {
+  if (base === "unidad") {
+    const c = contenidoEnUnidades(r.unidad, r.unidades_por_bulto);
+    if (c != null) return r.cantidad * c;
+  }
   return r.cantidad;
 }
 
@@ -319,21 +401,27 @@ export function estadoTrasCompra(cantidad: number, comprada: number, estadoActua
   return "parcial";
 }
 
+/** Cuánto descontó una compra del renglón de la lista. Registros viejos (sin el dato): la cantidad comprada. */
+export function cantidadDescontada(p: Pick<Precio, "cantidad" | "cantidad_lista">): number {
+  return p.cantidad_lista ?? p.cantidad;
+}
+
 // ---------- Resumen de jornada ----------
 
 export function resumirJornada(args: {
   jornada_id: string;
   fecha: string;
-  precios: Precio[]; // historial completo (o suficiente) incluyendo los de la jornada
+  precios: Precio[]; // compras (historial suficiente) incluyendo las de la jornada
+  consultas?: Precio[]; // precios consultados (solo para "mejor en otro proveedor")
   proveedores: Proveedor[];
-  nombres: Map<string, string>; // producto_id -> nombre legible
-  items: Item[]; // ítems activos de la lista
+  nombres: Map<string, string>;
+  items: Item[];
 }): ResumenJornada {
   const { jornada_id, fecha, precios, proveedores, nombres, items } = args;
+  const compras = precios.filter((p) => !esConsulta(p));
+  const todos = [...compras, ...(args.consultas ?? []).map((c) => ({ ...c, tipo: "consulta" as const }))];
   const provNombre = new Map(proveedores.map((p) => [p.id, p.nombre]));
-  const deJornada = precios
-    .filter((p) => p.jornada_id === jornada_id && !p.anulado)
-    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  const deJornada = compras.filter((p) => p.jornada_id === jornada_id && !p.anulado).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
 
   const porProv = new Map<string, { total: number; compras: number }>();
   const productos: ResumenProductoJornada[] = [];
@@ -348,15 +436,29 @@ export function resumirJornada(args: {
     acc.compras += 1;
     porProv.set(r.proveedor_id, acc);
 
-    // anterior = el último precio registrado antes de esta compra (aunque sea de la misma jornada)
-    const ant = precioAnterior(precios, r.producto_id, r);
-    const v = calcularVariacion(r, ant);
+    const v = variacionMismoProveedor(compras, r.producto_id, r);
     let difComparable: number | null = null;
-    if (v.base && v.diferencia != null && v.valor_anterior != null) {
+    if (v.base && v.valor_anterior != null) {
       difComparable = redondear((v.valor_actual - v.valor_anterior) * cantidadComparable(r, v.base), 2);
       diferencia_total += difComparable;
     }
     cont[v.tendencia] += 1;
+
+    // mejor precio en OTRO proveedor conocido hasta ese momento
+    const otros = compararProveedores(todos.filter((p) => p.proveedor_id !== r.proveedor_id), r.producto_id, r, r.fecha).filter((f) => f.valor != null);
+    const mejor = otros[0];
+    let mejor_otro: ResumenProductoJornada["mejor_otro"] = null;
+    if (mejor && mejor.base) {
+      const propio = valor(r, mejor.base);
+      mejor_otro = {
+        proveedor: provNombre.get(mejor.proveedor_id) ?? "Proveedor",
+        valor: mejor.valor as number,
+        fecha: mejor.registro.fecha,
+        tipo: mejor.registro.tipo === "consulta" ? "consulta" : "compra",
+        diferencia_pct: (mejor.valor as number) > 0 ? redondear(((propio - (mejor.valor as number)) / (mejor.valor as number)) * 100, 2) : null,
+      };
+    }
+
     productos.push({
       producto_id: r.producto_id,
       nombre: nombres.get(r.producto_id) ?? "Producto",
@@ -369,6 +471,7 @@ export function resumirJornada(args: {
       variacion_pct: v.pct,
       diferencia_comparable: difComparable,
       tendencia: v.tendencia,
+      mejor_otro,
     });
   }
 

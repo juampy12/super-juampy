@@ -5,9 +5,9 @@ import { interpretacionSchema, type Interpretacion } from "../dictado";
 import { normalizarUnidad } from "../calculos";
 import type { Item, Producto } from "../tipos";
 
-// Dos caminos para la IA, en este orden:
-// 1) Google AI Studio directo (GOOGLE_GENERATIVE_AI_API_KEY): gratis, sin tarjeta, con límites diarios holgados.
-// 2) Vercel AI Gateway (requiere tarjeta cargada en Vercel). Se usa si no hay clave de Google o si Google falla.
+// IA del dictado: Google AI Studio directo (GOOGLE_GENERATIVE_AI_API_KEY), plan gratuito.
+// El AI Gateway de Vercel (que puede generar costos) queda APAGADO salvo que se active a propósito
+// con DICTADO_USAR_GATEWAY=1.
 export const MODELO_GATEWAY = process.env.DICTADO_MODEL || "google/gemini-3.6-flash";
 const MODELOS_GOOGLE = (process.env.DICTADO_MODEL_GOOGLE || "gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash,gemini-flash-latest,gemini-flash-lite-latest").split(",").map((m) => m.trim()).filter(Boolean);
 
@@ -18,7 +18,7 @@ function modelos(): { nombre: string; modelo: LanguageModel }[] {
     const google = createGoogleGenerativeAI({ apiKey: clave });
     for (const m of MODELOS_GOOGLE) lista.push({ nombre: `google-directo:${m}`, modelo: google(m) });
   }
-  if (process.env.DICTADO_SIN_GATEWAY !== "1") lista.push({ nombre: `gateway:${MODELO_GATEWAY}`, modelo: MODELO_GATEWAY });
+  if (process.env.DICTADO_USAR_GATEWAY === "1") lista.push({ nombre: `gateway:${MODELO_GATEWAY}`, modelo: MODELO_GATEWAY });
   return lista;
 }
 
@@ -102,10 +102,13 @@ export async function interpretar(args: {
       errores.push(`${nombre}: ${msg.slice(0, 160)}`);
     }
   }
+  const cuota = errores.some((e) => /quota|rate.?limit|429|resource.?exhausted/i.test(e));
   throw new Error(
-    errores.length
-      ? "No se pudo interpretar el dictado (servicio de IA no disponible). Probá de nuevo o cargá a mano."
-      : "Falta configurar la IA del dictado (GOOGLE_GENERATIVE_AI_API_KEY).",
+    cuota
+      ? "Se alcanzó el límite gratuito de la IA por un rato. Probá en un minuto o cargá a mano."
+      : errores.length
+        ? "No se pudo interpretar el dictado (la IA no respondió). Probá de nuevo o cargá a mano."
+        : "Falta configurar la IA del dictado (GOOGLE_GENERATIVE_AI_API_KEY).",
   );
 }
 

@@ -1,9 +1,12 @@
 "use client";
+// Registro de compra (o de precio consultado) en pocos toques:
+// mayorista activo ya elegido → precio → cantidad → guardar.
 import { useMemo, useState } from "react";
 import {
   calcularCompra,
-  calcularVariacion,
   compararProveedores,
+  contenidoEnUnidades,
+  esAgrupada,
   etiquetaUnidad,
   nombreCompleto,
   normalizarUnidad,
@@ -12,111 +15,137 @@ import {
   pesos,
   precioAnterior,
   uuid,
+  variacionMismoProveedor,
 } from "@/lib/calculos";
 import { avisar, encolar, useApp } from "@/lib/cliente/store";
-import type { Item } from "@/lib/tipos";
+import { setProveedorActivo, useProveedorActivo } from "@/lib/cliente/proveedorActivo";
+import { cantidadParaLista, textoCantidad } from "@/lib/lista";
+import type { Item, Precio } from "@/lib/tipos";
 import { Boton, CampoNumero, Contador, Etiqueta, Hoja, IndicadorVariacion, SelectorUnidad, cx, fechaCorta } from "../ui";
 import { SIN_PRECIOS, SIN_PRODUCTOS, SIN_PROVEEDORES, textoPrecioRegistro, useNombresProveedor } from "./comun";
+import { ElegirProveedor } from "./ElegirProveedor";
 
-const K_ULTIMO_PROV = "sjc:ultimo-proveedor";
+type Modo = "compra" | "consulta";
 
-export function RegistrarCompra({ item, onCerrar }: { item: Item; onCerrar: () => void }) {
+export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { item: Item; onCerrar: () => void; modoInicial?: Modo }) {
   const precios = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
+  const consultas = useApp((e) => e.datos?.consultas ?? SIN_PRECIOS);
   const proveedores = useApp((e) => e.datos?.proveedores ?? SIN_PROVEEDORES);
   const productos = useApp((e) => e.datos?.productos ?? SIN_PRODUCTOS);
   const nombresProv = useNombresProveedor();
-  const producto = productos.find((p) => p.id === item.producto_id);
+  const activo = useProveedorActivo();
+  const producto = productos.find((p) => p.id === item.producto_id) ?? null;
   const productoId = item.producto_id ?? "";
 
-  const ultimo = useMemo(() => precios.find((p) => p.producto_id === productoId && !p.anulado) ?? null, [precios, productoId]);
+  const [modo, setModo] = useState<Modo>(modoInicial);
+  const [proveedorId, setProveedorId] = useState<string | null>(activo && proveedores.some((p) => p.id === activo) ? activo : null);
+  const [eligiendoProv, setEligiendoProv] = useState(false);
+  const [nuevoProvNombre, setNuevoProvNombre] = useState<string | null>(null);
 
-  const [proveedorId, setProveedorId] = useState<string | null>(() => {
-    try {
-      const id = localStorage.getItem(K_ULTIMO_PROV);
-      if (id && proveedores.some((p) => p.id === id)) return id;
-    } catch {}
+  const [unidad, setUnidad] = useState<string | null>(normalizarUnidad(item.unidad) ?? normalizarUnidad(producto?.unidad_compra));
+  // contenido: el de la última compra en la MISMA unidad, o el del catálogo si coincide la unidad
+  const contenidoSugerido = (u: string | null) => {
+    const ult = precios.find((p) => p.producto_id === productoId && !p.anulado && normalizarUnidad(p.unidad) === normalizarUnidad(u) && p.unidades_por_bulto);
+    if (ult?.unidades_por_bulto) return ult.unidades_por_bulto;
+    if (producto && normalizarUnidad(producto.unidad_compra) === normalizarUnidad(u)) return producto.unidades_por_bulto;
     return null;
-  });
-  const [nuevoProv, setNuevoProv] = useState("");
-  const [creandoProv, setCreandoProv] = useState(proveedores.length === 0);
-  const [cantidad, setCantidad] = useState(item.cantidad > item.cantidad_comprada ? item.cantidad - item.cantidad_comprada : 1);
-  const [unidad, setUnidad] = useState<string | null>(item.unidad ?? normalizarUnidad(producto?.unidad_compra) ?? ultimo?.unidad ?? null);
+  };
   const [upbTexto, setUpbTexto] = useState(() => {
-    const u = ultimo?.unidades_por_bulto ?? producto?.unidades_por_bulto;
+    const u = contenidoSugerido(unidad);
     return u ? String(u) : "";
   });
+  const [cantidad, setCantidad] = useState(item.cantidad > item.cantidad_comprada ? item.cantidad - item.cantidad_comprada : 1);
   const [precioTexto, setPrecioTexto] = useState("");
   const [descTexto, setDescTexto] = useState("");
-  const [verMas, setVerMas] = useState(false);
-
-  // proveedores usados recientemente primero
-  const provOrdenados = useMemo(() => {
-    const recientes: string[] = [];
-    for (const p of precios) if (!recientes.includes(p.proveedor_id)) recientes.push(p.proveedor_id);
-    return [...proveedores].sort((a, b) => {
-      const ia = recientes.indexOf(a.id);
-      const ib = recientes.indexOf(b.id);
-      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib) || a.nombre.localeCompare(b.nombre);
-    });
-  }, [precios, proveedores]);
+  const [verUnidad, setVerUnidad] = useState(false);
+  const [verDescuento, setVerDescuento] = useState(false);
+  // para compras en otra unidad sin equivalencia: el comprador dice cuánto cubre de la lista
+  const [cubreTexto, setCubreTexto] = useState("");
+  const [noDescontar, setNoDescontar] = useState(false);
 
   const precio = parseNumeroAR(precioTexto);
-  const upb = parseNumeroAR(upbTexto);
+  const upbNum = parseNumeroAR(upbTexto);
+  const upb = esAgrupada(unidad) && upbNum && upbNum > 0 ? upbNum : null;
   const desc = parseNumeroAR(descTexto) ?? 0;
-  const calc = precio != null ? calcularCompra({ cantidad, unidad, unidades_por_bulto: upb && upb > 0 ? upb : null, precio_unidad_compra: precio, descuento_pct: desc }) : null;
+  const cant = modo === "compra" ? cantidad : 1;
+  const calc = precio != null ? calcularCompra({ cantidad: cant, unidad, unidades_por_bulto: upb, precio_unidad_compra: precio, descuento_pct: desc }) : null;
+  const borrador = calc ? { precio_neto: calc.precio_neto, costo_unitario: calc.costo_unitario, unidad: normalizarUnidad(unidad), unidades_por_bulto: upb } : null;
 
-  const borrador = calc ? { precio_neto: calc.precio_neto, costo_unitario: calc.costo_unitario, unidad: normalizarUnidad(unidad), unidades_por_bulto: upb && upb > 0 ? upb : null } : null;
-  const anterior = productoId ? precioAnterior(precios, productoId, borrador ?? undefined) : null;
-  const variacion = borrador ? calcularVariacion(borrador, anterior) : null;
-  const comparador = productoId ? compararProveedores(precios, productoId) : [];
-  const ultimoAca = proveedorId ? precios.find((p) => p.producto_id === productoId && p.proveedor_id === proveedorId && !p.anulado) : undefined;
+  // variación en el MISMO proveedor
+  const variacion = borrador && proveedorId && productoId ? variacionMismoProveedor(precios, productoId, { ...borrador, proveedor_id: proveedorId }) : null;
+  // otros mayoristas (pagados o consultados), comparados contra lo que se está cargando
+  const registros = useMemo(() => [...precios, ...consultas], [precios, consultas]);
+  const otros = productoId
+    ? compararProveedores(
+        registros.filter((p) => p.proveedor_id !== proveedorId),
+        productoId,
+        borrador ?? undefined,
+      )
+    : [];
 
-  const nombreProvNuevo = nuevoProv.trim();
-  const provValido = creandoProv ? nombreProvNuevo.length > 0 : !!proveedorId;
-  const puedeGuardar = provValido && precio != null && precio >= 0 && cantidad > 0;
+  // "mismo precio que la última vez": solo si coincide unidad y contenido
+  const mismaPresentacion = (p: Precio) => normalizarUnidad(p.unidad) === normalizarUnidad(unidad) && (p.unidades_por_bulto ?? null) === (upb ?? null);
+  const deEsteProveedor = productoId && proveedorId ? precioAnterior(precios, productoId, undefined, { proveedor_id: proveedorId }) : null;
+  const ultimoIgual: Precio | null = !productoId
+    ? null
+    : deEsteProveedor && mismaPresentacion(deEsteProveedor)
+      ? deEsteProveedor
+      : (precios.find((p) => p.producto_id === productoId && !p.anulado && mismaPresentacion(p)) ?? null);
+
+  // cuánto descuenta de la lista
+  const conversion = modo === "compra" ? cantidadParaLista({ item, producto, cantidad, unidad, unidades_por_bulto: upb }) : null;
+  const unidadesDistintas = normalizarUnidad(item.unidad) !== null && normalizarUnidad(item.unidad) !== normalizarUnidad(unidad);
+  const cubre = parseNumeroAR(cubreTexto);
+  const cantidadLista: number | null | undefined =
+    modo !== "compra" ? null : noDescontar ? null : conversion != null ? conversion : cubre != null && cubre >= 0 ? cubre : undefined;
+
+  const provNombre = proveedorId ? nombresProv.get(proveedorId) : nuevoProvNombre;
+  const provValido = !!proveedorId || !!nuevoProvNombre?.trim();
+  const puedeGuardar = provValido && precio != null && precio >= 0 && (modo === "consulta" || (cantidad > 0 && cantidadLista !== undefined));
 
   function guardar() {
     if (!puedeGuardar || precio == null) return;
-    let provId = proveedorId as string;
-    let provNombre = nombresProv.get(provId) ?? "";
-    if (creandoProv) {
-      const existente = proveedores.find((p) => p.nombre.trim().toLowerCase() === nombreProvNuevo.toLowerCase());
+    let provId = proveedorId;
+    let nombreProv = provNombre ?? "";
+    if (!provId) {
+      const existente = proveedores.find((p) => p.nombre.trim().toLowerCase() === (nuevoProvNombre ?? "").trim().toLowerCase());
       if (existente) {
         provId = existente.id;
-        provNombre = existente.nombre;
+        nombreProv = existente.nombre;
       } else {
         provId = uuid();
-        provNombre = nombreProvNuevo;
-        encolar({ tipo: "proveedor.upsert", datos: { id: provId, nombre: provNombre } });
+        nombreProv = (nuevoProvNombre ?? "").trim();
+        encolar({ tipo: "proveedor.upsert", datos: { id: provId, nombre: nombreProv } });
       }
     }
-    encolar({
-      tipo: "precio.registrar",
-      datos: {
-        id: uuid(),
-        item_id: item.id,
-        producto_id: item.producto_id,
-        nombre: item.nombre,
-        marca: item.marca,
-        presentacion: item.presentacion,
-        proveedor_id: provId,
-        proveedor_nombre: provNombre,
-        cantidad,
-        unidad,
-        unidades_por_bulto: upb && upb > 0 ? upb : null,
-        precio_unidad_compra: precio,
-        descuento_pct: desc,
-        fecha: new Date().toISOString(),
-      },
-    });
-    try {
-      localStorage.setItem(K_ULTIMO_PROV, provId);
-    } catch {}
-    avisar(`Compra registrada: ${pesos(calc?.importe_total)}`, "ok");
+    const comunes = {
+      id: uuid(),
+      item_id: item.id,
+      producto_id: item.producto_id && !item.producto_id.startsWith("local") ? item.producto_id : null,
+      nombre: item.nombre,
+      marca: item.marca,
+      presentacion: item.presentacion,
+      proveedor_id: provId,
+      proveedor_nombre: nombreProv,
+      unidad,
+      unidades_por_bulto: upb,
+      precio_unidad_compra: precio,
+      descuento_pct: desc,
+      fecha: new Date().toISOString(),
+    };
+    if (modo === "compra") {
+      encolar({ tipo: "precio.registrar", datos: { ...comunes, cantidad, cantidad_lista: cantidadLista ?? null } });
+      avisar(`Compra guardada: ${pesos(calc?.importe_total)}`, "ok");
+    } else {
+      encolar({ tipo: "consulta.registrar", datos: { ...comunes, notas: null } });
+      avisar("Precio consultado guardado (no suma gastos)", "ok");
+    }
+    setProveedorActivo(provId);
     onCerrar();
   }
 
-  const unidadTxt = etiquetaUnidad(unidad, 1) || "unidad de compra";
+  const unidadTxt = etiquetaUnidad(unidad, 1) || "unidad";
+  const contenido = contenidoEnUnidades(unidad, upb);
 
   return (
     <Hoja
@@ -124,137 +153,208 @@ export function RegistrarCompra({ item, onCerrar }: { item: Item; onCerrar: () =
       onCerrar={onCerrar}
       titulo={
         <span>
-          Registrar compra
-          <span className="block text-base font-semibold text-gray-600">{nombreCompleto(item)}</span>
+          {nombreCompleto(item)}
+          <span className="block text-base font-semibold text-gray-600">
+            Pedido: {textoCantidad(item.cantidad, item.unidad)}
+            {item.cantidad_comprada > 0 && ` · ya ${textoCantidad(item.cantidad_comprada, item.unidad)}`}
+          </span>
         </span>
       }
       pie={
         <div className="flex flex-col gap-2">
-          {calc && (
+          {calc && modo === "compra" && (
             <div className="flex items-baseline justify-between px-1">
               <span className="text-lg font-semibold text-gray-600">Total</span>
               <span className="text-3xl font-extrabold">{pesos(calc.importe_total)}</span>
             </div>
           )}
-          <Boton color="verde" grande className="w-full" disabled={!puedeGuardar} onClick={guardar}>
-            GUARDAR COMPRA
+          <Boton color={modo === "compra" ? "verde" : "azul"} grande className="w-full" disabled={!puedeGuardar} onClick={guardar}>
+            {modo === "compra" ? "GUARDAR COMPRA" : "GUARDAR PRECIO CONSULTADO"}
           </Boton>
         </div>
       }
     >
-      {ultimo && (
-        <div className="mb-4 rounded-2xl bg-blue-50 p-3 text-base text-azul">
-          <b>Último precio pagado:</b> {textoPrecioRegistro(ultimo)} en <b>{nombresProv.get(ultimo.proveedor_id) ?? "?"}</b> ({fechaCorta(ultimo.fecha)})
-        </div>
-      )}
-
-      <Etiqueta>Proveedor</Etiqueta>
-      {!creandoProv ? (
-        <div className="flex flex-wrap gap-2">
-          {provOrdenados.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setProveedorId(p.id)}
-              className={cx("rounded-xl border-2 px-4 py-3 text-lg font-semibold", proveedorId === p.id ? "border-azul bg-azul text-white" : "border-gray-300 bg-white")}
-            >
-              {p.nombre}
-            </button>
-          ))}
-          <button onClick={() => setCreandoProv(true)} className="rounded-xl border-2 border-dashed border-azul px-4 py-3 text-lg font-bold text-azul">
-            + Nuevo
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-gray-200 p-1">
+        {(
+          [
+            ["compra", "Lo compré"],
+            ["consulta", "Solo pregunté el precio"],
+          ] as [Modo, string][]
+        ).map(([m, t]) => (
+          <button key={m} onClick={() => setModo(m)} className={cx("rounded-xl px-2 py-3 text-base font-bold", modo === m ? "bg-white shadow" : "text-gray-600")}>
+            {t}
           </button>
-        </div>
-      ) : (
-        <div className="flex gap-2">
-          <input className="campo" placeholder="Nombre del mayorista" value={nuevoProv} onChange={(e) => setNuevoProv(e.target.value)} autoFocus />
-          {proveedores.length > 0 && (
-            <button onClick={() => setCreandoProv(false)} className="rounded-xl bg-gray-200 px-4 font-bold">
-              Lista
-            </button>
-          )}
-        </div>
-      )}
+        ))}
+      </div>
+      {modo === "consulta" && <p className="mt-2 text-sm text-gray-600">Se guarda para comparar, sin sumar gastos ni marcar nada de la lista.</p>}
 
-      <Etiqueta>Cantidad comprada</Etiqueta>
-      <Contador valor={cantidad} onCambio={setCantidad} />
-      {item.cantidad_comprada > 0 && (
-        <p className="mt-1 text-sm text-gray-600">
-          Ya se compraron {numero(item.cantidad_comprada)} de {numero(item.cantidad)}.
-        </p>
-      )}
+      {/* Mayorista */}
+      <button onClick={() => setEligiendoProv(true)} className={cx("mt-4 flex w-full items-center justify-between rounded-2xl border-2 px-4 py-3 text-left", provValido ? "border-gray-200 bg-white" : "border-amber-400 bg-amber-50")}>
+        <span>
+          <span className="block text-sm font-bold uppercase text-gray-500">Mayorista</span>
+          <span className="text-xl font-bold">{provNombre ?? "Elegí el mayorista"}</span>
+        </span>
+        <span className="text-base font-semibold text-azul">Cambiar</span>
+      </button>
 
-      <Etiqueta>Precio por {unidadTxt}</Etiqueta>
-      <CampoNumero grande prefijo="$" valor={precioTexto} onCambio={setPrecioTexto} placeholder={ultimo ? numero(ultimo.precio_unidad_compra) : "0"} autoFocus={!creandoProv && !!proveedorId} />
-      {ultimo && !precioTexto && (
-        <button onClick={() => setPrecioTexto(String(ultimo.precio_unidad_compra).replace(".", ","))} className="mt-2 text-base font-semibold text-azul underline">
-          Usar el mismo de la última vez ({pesos(ultimo.precio_unidad_compra)})
+      {/* Precio */}
+      <Etiqueta>
+        Precio por {unidadTxt}
+        {contenido && esAgrupada(unidad) ? ` de ${numero(contenido)}` : ""}
+      </Etiqueta>
+      <CampoNumero grande prefijo="$" valor={precioTexto} onCambio={setPrecioTexto} placeholder="0" autoFocus={provValido} />
+      {ultimoIgual && !precioTexto && (
+        <button onClick={() => setPrecioTexto(String(ultimoIgual.precio_unidad_compra).replace(".", ","))} className="mt-2 text-base font-semibold text-azul underline">
+          Mismo precio que el {fechaCorta(ultimoIgual.fecha)} en {nombresProv.get(ultimoIgual.proveedor_id)}: {pesos(ultimoIgual.precio_unidad_compra)}
         </button>
       )}
 
-      {variacion && (
-        <div className="mt-3 rounded-2xl border-2 border-gray-200 bg-gray-50 p-3">
-          <IndicadorVariacion v={variacion} />
-          {variacion.anterior && variacion.tendencia !== "nuevo" && (
-            <p className="mt-2 text-base text-gray-700">
-              Antes: {pesos(variacion.valor_anterior)}
-              {variacion.base === "unidad" ? " por unidad" : ""} en {nombresProv.get(variacion.anterior.proveedor_id) ?? "?"} ({fechaCorta(variacion.anterior.fecha)}) → ahora {pesos(variacion.valor_actual)}
-            </p>
-          )}
-          {ultimoAca && ultimo && ultimoAca.id !== ultimo.id && (
-            <p className="mt-1 text-sm text-gray-600">
-              En este proveedor la última vez: {textoPrecioRegistro(ultimoAca)} ({fechaCorta(ultimoAca.fecha)})
-            </p>
-          )}
+      {/* Unidad y contenido */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-base">
+        <span className="rounded-lg bg-gray-100 px-3 py-1 font-semibold">
+          En {etiquetaUnidad(unidad, 2) || "sin unidad"}
+          {esAgrupada(unidad) && (upb ? ` de ${numero(upb)} unidades` : " (contenido sin cargar)")}
+        </span>
+        <button onClick={() => setVerUnidad((v) => !v)} className="font-semibold text-azul underline">
+          {verUnidad ? "Listo" : "Cambiar"}
+        </button>
+      </div>
+      {esAgrupada(unidad) && (
+        <div className="mt-2 flex items-center gap-3">
+          <span className="text-base font-semibold text-gray-700">Unidades por {unidadTxt}:</span>
+          <div className="w-28">
+            <CampoNumero valor={upbTexto} onCambio={setUpbTexto} placeholder="¿?" />
+          </div>
+          {!upb && <span className="text-sm text-amber-800">Cargalo para poder comparar precios</span>}
+        </div>
+      )}
+      {verUnidad && (
+        <div className="mt-2">
+          <SelectorUnidad
+            valor={unidad}
+            onCambio={(u) => {
+              setUnidad(u);
+              const s = contenidoSugerido(u);
+              setUpbTexto(s ? String(s) : "");
+            }}
+          />
         </div>
       )}
 
-      <Etiqueta>¿En qué viene?</Etiqueta>
-      <SelectorUnidad valor={unidad} onCambio={setUnidad} cantidad={2} />
+      {/* Cantidad (solo compras) */}
+      {modo === "compra" && (
+        <>
+          <Etiqueta>¿Cuántas {etiquetaUnidad(unidad, 2) || "unidades"} compraste?</Etiqueta>
+          <Contador valor={cantidad} onCambio={setCantidad} />
+          {unidadesDistintas && (
+            <div className={cx("mt-3 rounded-2xl border-2 p-3", conversion != null ? "border-green-200 bg-green-50" : "border-amber-300 bg-amber-50")}>
+              {conversion != null ? (
+                <p className="text-base font-semibold text-green-900">
+                  Equivale a {textoCantidad(conversion, item.unidad)} de la lista ({textoCantidad(cantidad, unidad)}).
+                </p>
+              ) : (
+                <>
+                  <p className="text-base font-semibold text-amber-900">
+                    La lista pide {etiquetaUnidad(item.unidad)} y compraste {etiquetaUnidad(unidad)}. ¿Cuántas {etiquetaUnidad(item.unidad)} de la lista cubre esta compra?
+                  </p>
+                  {!noDescontar && (
+                    <div className="mt-2 w-40">
+                      <CampoNumero valor={cubreTexto} onCambio={setCubreTexto} placeholder="Ej: 2" />
+                    </div>
+                  )}
+                  <label className="mt-2 flex items-center gap-2 text-base">
+                    <input type="checkbox" className="h-6 w-6" checked={noDescontar} onChange={(e) => setNoDescontar(e.target.checked)} />
+                    No descontar de la lista
+                  </label>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
 
-      <button onClick={() => setVerMas((v) => !v)} className="mt-4 text-lg font-semibold text-azul underline">
-        {verMas ? "Ocultar" : "Unidades por bulto y descuento"} {upb ? `(x${numero(upb)})` : ""}
+      <button onClick={() => setVerDescuento((v) => !v)} className="mt-4 text-base font-semibold text-azul underline">
+        {verDescuento ? "Sin descuento" : "¿Tuvo descuento?"}
       </button>
-      {verMas && (
-        <div className="mt-2 grid grid-cols-2 gap-3">
-          <div>
-            <div className="mb-1 text-sm font-bold text-gray-600">Unidades por {unidadTxt}</div>
-            <CampoNumero valor={upbTexto} onCambio={setUpbTexto} placeholder="Ej: 6" />
-          </div>
-          <div>
-            <div className="mb-1 text-sm font-bold text-gray-600">Descuento %</div>
-            <CampoNumero valor={descTexto} onCambio={setDescTexto} placeholder="0" />
-          </div>
+      {verDescuento && (
+        <div className="mt-2 w-40">
+          <CampoNumero valor={descTexto} onCambio={setDescTexto} placeholder="% descuento" />
         </div>
       )}
-      {calc?.costo_unitario != null && upb ? (
+      {calc?.costo_unitario != null && contenido && contenido > 1 && (
         <p className="mt-2 text-base text-gray-700">
           Costo por unidad: <b>{pesos(calc.costo_unitario)}</b>
-          {desc > 0 && <> · Neto con descuento: <b>{pesos(calc.precio_neto)}</b></>}
         </p>
-      ) : null}
+      )}
 
-      {comparador.length > 1 && (
+      {/* Historial del mismo proveedor */}
+      {variacion && (
+        <div className="mt-4 rounded-2xl border-2 border-gray-200 bg-gray-50 p-3">
+          <div className="mb-1 text-sm font-bold uppercase text-gray-500">En {provNombre}</div>
+          <IndicadorVariacion v={variacion} textoNuevo="Primera compra en este mayorista" />
+          {variacion.anterior && variacion.tendencia !== "nuevo" && (
+            <p className="mt-1 text-sm text-gray-700">
+              Antes: {pesos(variacion.valor_anterior)}
+              {variacion.base === "unidad" ? " por unidad" : ""} el {fechaCorta(variacion.anterior.fecha)} → ahora {pesos(variacion.valor_actual)}
+            </p>
+          )}
+          {variacion.no_comparable && variacion.anterior && (
+            <p className="mt-1 text-sm text-gray-700">
+              Último acá: {textoPrecioRegistro(variacion.anterior)} el {fechaCorta(variacion.anterior.fecha)} (otra presentación o contenido sin cargar)
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Otros mayoristas */}
+      {otros.length > 0 && (
         <>
-          <Etiqueta>Precios en otros mayoristas</Etiqueta>
+          <Etiqueta>Otros mayoristas</Etiqueta>
           <ul className="divide-y divide-gray-200 rounded-2xl border-2 border-gray-200 bg-white">
-            {comparador.map((f) => (
-              <li key={f.proveedor_id} className="flex items-center justify-between gap-2 px-3 py-2">
-                <span>
-                  <b>{nombresProv.get(f.proveedor_id)}</b>
-                  <span className="block text-sm text-gray-500">{fechaCorta(f.registro.fecha)}</span>
-                </span>
-                <span className="text-right">
-                  <span className="font-bold">{textoPrecioRegistro(f.registro)}</span>
-                  {f.es_minimo ? (
-                    <span className="block text-sm font-bold text-green-700">★ Más barato</span>
-                  ) : f.diferencia_vs_minimo != null ? (
-                    <span className="block text-sm text-sube">+{pesos(f.diferencia_vs_minimo)}{f.base === "unidad" ? " x unidad" : ""}</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
+            {otros.map((f) => {
+              const dif = borrador && f.base && f.valor != null ? (f.base === "unidad" ? (borrador.costo_unitario as number) : borrador.precio_neto) - f.valor : null;
+              return (
+                <li key={f.proveedor_id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span>
+                    <b>{nombresProv.get(f.proveedor_id)}</b>
+                    <span className="block text-sm text-gray-500">
+                      {f.registro.tipo === "consulta" ? "Consultado" : "Pagado"} el {fechaCorta(f.registro.fecha)}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    <span className="font-bold">{textoPrecioRegistro(f.registro)}</span>
+                    {f.valor == null ? (
+                      <span className="block text-sm text-gray-500">no comparable</span>
+                    ) : dif != null && Math.abs(dif) >= 0.01 ? (
+                      <span className={cx("block text-sm font-bold", dif > 0 ? "text-baja" : "text-sube")}>
+                        {dif > 0 ? `▼ ${pesos(dif)} más barato allá` : `▲ ${pesos(-dif)} más caro allá`}
+                        {f.base === "unidad" ? " x unidad" : ""}
+                      </span>
+                    ) : dif != null ? (
+                      <span className="block text-sm text-gray-600">= mismo precio</span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
+      )}
+
+      {eligiendoProv && (
+        <ElegirProveedor
+          onCerrar={() => setEligiendoProv(false)}
+          onElegir={(id, nombreNuevo) => {
+            if (id) {
+              setProveedorId(id);
+              setNuevoProvNombre(null);
+            } else {
+              setProveedorId(null);
+              setNuevoProvNombre(nombreNuevo);
+            }
+            setEligiendoProv(false);
+          }}
+        />
       )}
     </Hoja>
   );

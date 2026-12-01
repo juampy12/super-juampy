@@ -1,18 +1,19 @@
 import { cookies } from "next/headers";
-import { COOKIE, claveDeRol, leerSesion } from "@/lib/server/auth";
+import { COOKIE, crearEnlaceInstalacion, leerSesion } from "@/lib/server/auth";
 
-// El manifest se arma por usuario: en iPhone, la app instalada en la pantalla de inicio
-// no comparte la sesión de Safari, por eso el start_url lleva el link de acceso.
+// El manifest se arma por usuario: en iPhone la app instalada en la pantalla de inicio no comparte la sesión
+// de Safari, por eso el start_url lleva un ENLACE DE INSTALACIÓN firmado que vence en 30 días
+// (nunca la clave permanente). Pasado ese plazo, el ícono sigue entrando porque ya tiene su propia sesión.
 export async function GET() {
   const c = await cookies();
   const rol = await leerSesion(c.get(COOKIE)?.value);
-  const clave = rol ? claveDeRol(rol) : null;
+  const start = rol ? `/entrar/i.${await crearEnlaceInstalacion(rol)}` : "/";
   const manifest = {
     id: "/",
     name: "Compras Super Juampy",
     short_name: "Compras SJ",
     description: "Lista de compras y precios de Super Juampy",
-    start_url: clave ? `/entrar/${clave}` : "/",
+    start_url: start,
     scope: "/",
     display: "standalone",
     orientation: "portrait",

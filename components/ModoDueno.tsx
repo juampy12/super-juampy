@@ -6,7 +6,7 @@ import { encolar, useApp } from "@/lib/cliente/store";
 import type { Item } from "@/lib/tipos";
 import { Dictado, Microfono } from "./Dictado";
 import { AgregarManual, EditarItem, TextoCantidad } from "./Productos";
-import { EstadoSync, Vacio, cx } from "./ui";
+import { BotonWhatsApp, ErroresPendientes, EstadoSync, Vacio, cx } from "./ui";
 
 const SIN_ITEMS: Item[] = [];
 
@@ -36,6 +36,7 @@ export function ModoDueno({ onVolver }: { onVolver?: () => void }) {
           </button>
         )}
       </header>
+      <ErroresPendientes />
 
       {vista === "inicio" ? (
         <main className="flex flex-1 flex-col gap-4 p-4">
@@ -79,7 +80,8 @@ function ListaDueno({ onDictar, onAgregar }: { onDictar: () => void; onAgregar: 
   return (
     <>
       <main className="flex-1 p-4 pb-40">
-        <h1 className="mb-4 text-3xl font-extrabold">Lista de compras</h1>
+        <h1 className="mb-3 text-3xl font-extrabold">Lista de compras</h1>
+        {items.length > 0 && <BotonWhatsApp items={items} className="mb-4 w-full" />}
         {ordenados.length === 0 ? (
           <Vacio>La lista está vacía. Tocá «Dictar» para empezar.</Vacio>
         ) : (
@@ -93,15 +95,16 @@ function ListaDueno({ onDictar, onAgregar }: { onDictar: () => void; onAgregar: 
                   {i.estado === "comprado" && <span className="mt-1 inline-block rounded-lg bg-green-100 px-2 py-0.5 text-base font-bold text-green-800">✓ Comprado</span>}
                   {i.estado === "parcial" && <span className="mt-1 inline-block rounded-lg bg-amber-100 px-2 py-0.5 text-base font-bold text-amber-800">Comprado en parte</span>}
                   {i.estado === "sin_stock" && <span className="mt-1 inline-block rounded-lg bg-gray-200 px-2 py-0.5 text-base font-bold text-gray-700">✗ No había</span>}
+                  {i._local && <span className="mt-1 block text-sm font-bold text-amber-800">📱 Guardado en el celular, falta enviar</span>}
                 </button>
                 <div className="flex flex-col gap-2">
-                  <button aria-label={`Sumar uno a ${i.nombre}`} onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: 1 } })} className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300">
+                  <button aria-label={`Sumar uno a ${i.nombre}`} onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: 1, unidad: i.unidad } })} className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300">
                     +
                   </button>
                   <button
                     aria-label={`Restar uno a ${i.nombre}`}
                     disabled={i.cantidad <= 1}
-                    onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: -1 } })}
+                    onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: -1, unidad: i.unidad } })}
                     className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300 disabled:opacity-30"
                   >
                     −

@@ -1,7 +1,8 @@
 "use client";
 // Carga manual y edición de productos de la lista (compartido por los dos modos).
 import { useMemo, useState } from "react";
-import { claveProducto, etiquetaUnidad, nombreCompleto, normalizarTexto, normalizarUnidad, numero, uuid } from "@/lib/calculos";
+import { etiquetaUnidad, nombreCompleto, normalizarTexto, normalizarUnidad, numero, uuid } from "@/lib/calculos";
+import { renglonCompatible, renglonesOtraUnidad } from "@/lib/lista";
 import { avisar, encolar, useApp } from "@/lib/cliente/store";
 import type { Item, Producto } from "@/lib/tipos";
 import { Boton, Contador, Etiqueta, Hoja, SelectorUnidad, cx } from "./ui";
@@ -54,10 +55,11 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
 
   function guardar() {
     if (!nombre.trim()) return;
-    const clave = claveProducto(nombre, marca, presentacion);
-    const igual = items.find((i) => (elegido && i.producto_id === elegido.id) || claveProducto(i.nombre, i.marca, i.presentacion) === clave);
+    const pedido = { producto_id: elegido?.id ?? null, nombre, marca: marca.trim() || null, presentacion: presentacion.trim() || null, unidad };
+    // solo se suma si es el mismo producto Y la misma unidad (nunca cajas con botellas)
+    const igual = renglonCompatible(items, pedido);
     if (igual) {
-      encolar({ tipo: "item.sumar", datos: { id: igual.id, delta: cantidad } });
+      encolar({ tipo: "item.sumar", datos: { id: igual.id, delta: cantidad, unidad: igual.unidad } });
       avisar(`Ya estaba: ahora son ${numero(igual.cantidad + cantidad)} ${etiquetaUnidad(igual.unidad, igual.cantidad + cantidad)}`, "ok");
     } else {
       encolar({
@@ -75,7 +77,7 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
           orden: Date.now(),
         },
       });
-      avisar("Agregado a la lista", "ok");
+      avisar(renglonesOtraUnidad(items, pedido).length ? "Agregado aparte (el mismo producto ya estaba en otra unidad)" : "Agregado a la lista", "ok");
     }
     onCerrar();
   }

@@ -2,32 +2,55 @@
 import { useEffect, useRef, useState } from "react";
 import { aOperaciones, describir, elegirOpcion, prepararAcciones, type AccionRevisada } from "@/lib/cliente/acciones";
 import { iniciarGrabacion, MAX_SEGUNDOS, puedeGrabar, type Grabador } from "@/lib/cliente/audio";
+import { borrarPendiente, guardarPendiente, leerPendiente, type DictadoPendiente } from "@/lib/cliente/pendiente";
 import { avisar, encolarVarias, leer, useApp } from "@/lib/cliente/store";
 import type { Interpretacion } from "@/lib/dictado";
+import type { Item } from "@/lib/tipos";
 import { Boton, Contador, cx } from "./ui";
 
-type Fase = "listo" | "grabando" | "procesando" | "revisar" | "escribir" | "error";
+type Fase = "inicio" | "pendiente" | "grabando" | "procesando" | "revisar" | "escribir" | "error";
 
+const SIN_ITEMS: Item[] = [];
+
+/**
+ * Dictado en un toque: al abrirse empieza a escuchar (si el celular lo permite).
+ * La grabación o el texto quedan guardados en el celular hasta confirmar, así no se pierden si algo falla.
+ */
 export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCerrar: () => void; titulo?: string }) {
-  const [fase, setFase] = useState<Fase>(puedeGrabar() ? "listo" : "escribir");
+  const [fase, setFase] = useState<Fase>("inicio");
   const [segundos, setSegundos] = useState(0);
   const [nivel, setNivel] = useState(0);
   const [error, setError] = useState("");
   const [texto, setTexto] = useState("");
+  const [pendiente, setPendiente] = useState<DictadoPendiente | null>(null);
   const [resultado, setResultado] = useState<Interpretacion | null>(null);
   const [acciones, setAcciones] = useState<AccionRevisada[]>([]);
   const grab = useRef<Grabador | null>(null);
   const reloj = useRef<ReturnType<typeof setInterval> | null>(null);
+  const ultimo = useRef<DictadoPendiente | null>(null);
   const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
-  const online = useApp((e) => e.online);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      const p = await leerPendiente();
+      if (!vivo) return;
+      if (p && (p.audio || p.texto)) {
+        setPendiente(p);
+        setFase("pendiente");
+      } else if (puedeGrabar()) {
+        void empezar();
+      } else {
+        setFase("escribir");
+      }
+    })();
+    return () => {
+      vivo = false;
       grab.current?.cancelar();
       if (reloj.current) clearInterval(reloj.current);
-    },
-    [],
-  );
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function empezar() {
     setError("");
@@ -43,7 +66,10 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
         if (s >= MAX_SEGUNDOS) void terminar();
       }, 150);
     } catch (e) {
-      const msg = (e as Error)?.name === "NotAllowedError" ? "No hay permiso para usar el micrófono. Activalo en la configuración del celular, o escribí la lista." : "No se pudo usar el micrófono. Podés escribir la lista.";
+      const msg =
+        (e as Error)?.name === "NotAllowedError"
+          ? "No hay permiso para usar el micrófono. Activalo en la configuración del celular, o escribí la lista."
+          : "No se pudo usar el micrófono. Podés escribir la lista.";
       setError(msg);
       setFase("error");
     }
@@ -59,20 +85,24 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
     try {
       const { blob, segundos: dur } = await g.detener();
       if (dur < 0.8) {
-        setError("La grabación fue muy corta. Mantené tocado… no: tocá una vez, hablá, y tocá de nuevo al terminar.");
+        setError("La grabación fue muy corta. Tocá el micrófono, hablá, y tocá LISTO al terminar.");
         setFase("error");
         return;
       }
-      await enviar({ audio: blob });
+      const p = { audio: blob, fecha: Date.now() };
+      await guardarPendiente(p); // primero se guarda en el celular
+      await enviar(p);
     } catch {
       setError("No se pudo grabar el audio. Probá de nuevo o escribí la lista.");
       setFase("error");
     }
   }
 
-  async function enviar(p: { audio?: Blob; texto?: string }) {
+  async function enviar(p: DictadoPendiente) {
+    ultimo.current = p;
     if (!navigator.onLine) {
-      setError("Sin internet no se puede interpretar el dictado. Usá «Agregar a mano»: eso sí funciona sin conexión.");
+      await guardarPendiente(p);
+      setError("Sin internet: el dictado quedó guardado en el celular. Cuando vuelva la conexión, abrí «Dictar» y procesalo. Mientras tanto, «Agregar a mano» funciona sin internet.");
       setFase("error");
       return;
     }
@@ -88,10 +118,11 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
       if (!r.ok) throw new Error(j.error || "No se pudo interpretar");
       const res = j as Interpretacion;
       setResultado(res);
-      setAcciones(prepararAcciones(res.acciones));
+      setAcciones(prepararAcciones(res.acciones, leer().datos?.items ?? []));
       setFase("revisar");
     } catch (e) {
-      setError((e as Error).message || "No se pudo interpretar el dictado");
+      await guardarPendiente(p);
+      setError(((e as Error).message || "No se pudo interpretar el dictado") + " La grabación quedó guardada: podés reintentar.");
       setFase("error");
     }
   }
@@ -99,17 +130,26 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
   function confirmar() {
     const d = leer().datos;
     if (!d) return;
-    const listas = acciones.filter((a) => a._resuelta);
+    const listas = acciones.filter((a) => a._resuelta && !a._conflicto);
     const ops = aOperaciones(listas, d.items, d.productos, d.rol);
     if (ops.length) {
       encolarVarias(ops);
       avisar(`Listo: ${ops.length} ${ops.length === 1 ? "cambio guardado" : "cambios guardados"}`, "ok");
     }
+    void borrarPendiente();
     onCerrar();
   }
 
-  const pendientes = acciones.filter((a) => !a._resuelta).length;
-  const listas = acciones.length - pendientes;
+  async function descartarYDictar() {
+    await borrarPendiente();
+    setPendiente(null);
+    if (puedeGrabar()) void empezar();
+    else setFase("escribir");
+  }
+
+  const pendientes = acciones.filter((a) => !a._resuelta && !a._conflicto).length;
+  const listas = acciones.filter((a) => a._resuelta && !a._conflicto).length;
+  const conflictos = acciones.filter((a) => a._conflicto).length;
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-white">
@@ -121,22 +161,29 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-6">
-        {fase === "listo" && (
-          <div className="flex h-full flex-col items-center justify-center gap-8 text-center">
-            <p className="text-2xl font-semibold text-gray-700">Tocá el micrófono y decí lo que hay que comprar.</p>
-            <button onClick={empezar} className="flex h-56 w-56 items-center justify-center rounded-full bg-rojo text-white shadow-xl active:scale-95" aria-label="Empezar a grabar">
-              <Microfono className="h-28 w-28" />
-            </button>
-            <p className="text-lg text-gray-500">Ej: «diez cajas de Coca de dos litros, cinco bultos de azúcar…»</p>
-            <button onClick={() => setFase("escribir")} className="text-lg font-semibold text-azul underline">
-              Prefiero escribir
-            </button>
+        {fase === "inicio" && (
+          <div className="flex h-full items-center justify-center">
+            <span className="girar inline-block h-12 w-12 rounded-full border-8 border-gray-200 border-t-rojo" />
+          </div>
+        )}
+
+        {fase === "pendiente" && pendiente && (
+          <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
+            <p className="text-2xl font-semibold text-gray-800">Tenés un dictado guardado de las {new Date(pendiente.fecha).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })} sin procesar.</p>
+            <div className="flex w-full max-w-sm flex-col gap-3">
+              <Boton grande color="rojo" onClick={() => void enviar(pendiente)}>
+                Procesarlo ahora
+              </Boton>
+              <Boton color="blanco" onClick={() => void descartarYDictar()}>
+                Borrarlo y dictar de nuevo
+              </Boton>
+            </div>
           </div>
         )}
 
         {fase === "grabando" && (
           <div className="flex h-full flex-col items-center justify-center gap-8 text-center">
-            <p className="text-3xl font-bold text-rojo">Escuchando…</p>
+            <p className="text-3xl font-bold text-rojo">Escuchando… hablá tranquilo</p>
             <button
               onClick={terminar}
               className="relative flex h-56 w-56 items-center justify-center rounded-full bg-rojo text-white shadow-xl"
@@ -145,11 +192,13 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
             >
               <span className="text-3xl font-extrabold">LISTO</span>
             </button>
-            <p className="text-2xl font-mono text-gray-700">
+            <p className="font-mono text-2xl text-gray-700">
               {Math.floor(segundos / 60)}:{String(Math.floor(segundos % 60)).padStart(2, "0")}
               <span className="text-gray-400"> / 2:00</span>
             </p>
-            <p className="text-xl text-gray-600">Cuando termines, tocá <b>LISTO</b>.</p>
+            <p className="text-xl text-gray-600">
+              Cuando termines, tocá <b>LISTO</b>.
+            </p>
           </div>
         )}
 
@@ -163,18 +212,21 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
         {fase === "escribir" && (
           <div className="flex flex-col gap-4">
             <p className="text-xl text-gray-700">Escribí lo que hay que comprar, como te salga:</p>
-            <textarea
-              className="campo min-h-48"
-              placeholder="10 cajas coca 2 litros, 5 bultos azúcar, 4 cajas aceite natura 1,5…"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              autoFocus
-            />
-            <Boton grande color="rojo" disabled={!texto.trim()} onClick={() => void enviar({ texto })}>
+            <textarea className="campo min-h-48" placeholder="10 cajas coca 2 litros, 5 bultos azúcar, 4 cajas aceite natura 1,5…" value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus />
+            <Boton
+              grande
+              color="rojo"
+              disabled={!texto.trim()}
+              onClick={async () => {
+                const p = { texto, fecha: Date.now() };
+                await guardarPendiente(p);
+                await enviar(p);
+              }}
+            >
               Interpretar
             </Boton>
             {puedeGrabar() && (
-              <button onClick={() => setFase("listo")} className="text-lg font-semibold text-azul underline">
+              <button onClick={() => void empezar()} className="text-lg font-semibold text-azul underline">
                 Mejor dictar con la voz
               </button>
             )}
@@ -185,9 +237,14 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
           <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
             <p className="text-2xl font-semibold text-rojo">{error}</p>
             <div className="flex w-full max-w-sm flex-col gap-3">
-              {puedeGrabar() && online && (
-                <Boton grande color="rojo" onClick={() => setFase("listo")}>
-                  Probar de nuevo
+              {ultimo.current && (
+                <Boton grande color="rojo" onClick={() => ultimo.current && void enviar(ultimo.current)}>
+                  Reintentar con lo mismo
+                </Boton>
+              )}
+              {puedeGrabar() && (
+                <Boton color="blanco" onClick={() => void empezar()}>
+                  Grabar de nuevo
                 </Boton>
               )}
               <Boton color="blanco" onClick={() => setFase("escribir")}>
@@ -229,12 +286,16 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
 
       {fase === "revisar" && (
         <div className="seguro-abajo flex flex-col gap-2 border-t border-gray-200 bg-white px-5 pt-3">
-          {pendientes > 0 && <p className="text-center text-lg font-semibold text-amber-800">Respondé {pendientes === 1 ? "la pregunta" : `las ${pendientes} preguntas`} en amarillo (o sacalas con ✕)</p>}
+          {(pendientes > 0 || conflictos > 0) && (
+            <p className="text-center text-lg font-semibold text-amber-800">
+              {pendientes > 0 ? `Respondé ${pendientes === 1 ? "la pregunta" : `las ${pendientes} preguntas`} en amarillo` : "Hay cambios que no se pueden aplicar"} (o sacalos con ✕)
+            </p>
+          )}
           <div className="flex gap-3">
-            <Boton color="blanco" className="flex-1" onClick={() => setFase(puedeGrabar() ? "listo" : "escribir")}>
+            <Boton color="blanco" className="flex-1" onClick={() => void descartarYDictar()}>
               Volver a dictar
             </Boton>
-            <Boton color="verde" grande className="flex-[2]" disabled={pendientes > 0 || listas === 0} onClick={confirmar}>
+            <Boton color="verde" grande className="flex-[2]" disabled={pendientes > 0 || conflictos > 0 || listas === 0} onClick={confirmar}>
               ✓ CONFIRMAR
             </Boton>
           </div>
@@ -244,14 +305,12 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
   );
 }
 
-const SIN_ITEMS: never[] = [];
-
-function FilaAccion({ a, onCambio, onQuitar, items }: { a: AccionRevisada; onCambio: (a: AccionRevisada) => void; onQuitar: () => void; items: import("@/lib/tipos").Item[] }) {
+function FilaAccion({ a, onCambio, onQuitar, items }: { a: AccionRevisada; onCambio: (a: AccionRevisada) => void; onQuitar: () => void; items: Item[] }) {
   const d = describir(a, items);
   const [cant, setCant] = useState(a.cantidad ?? 1);
-  const soloFaltaCantidad = !a._resuelta && (a.opciones?.length ?? 0) === 0;
+  const soloFaltaCantidad = !a._resuelta && !a._conflicto && (a.opciones?.length ?? 0) === 0;
   return (
-    <li className={cx("rounded-2xl border-2 p-4", a._resuelta ? "border-gray-200 bg-white" : "border-amber-400 bg-amber-50")}>
+    <li className={cx("rounded-2xl border-2 p-4", a._conflicto ? "border-rojo bg-red-50" : a._resuelta ? "border-gray-200 bg-white" : "border-amber-400 bg-amber-50")}>
       <div className="flex items-start gap-3">
         <span className="text-2xl" aria-hidden>
           {d.icono}
@@ -264,7 +323,8 @@ function FilaAccion({ a, onCambio, onQuitar, items }: { a: AccionRevisada; onCam
           ✕
         </button>
       </div>
-      {!a._resuelta && (
+      {a._conflicto && <p className="mt-3 text-base font-semibold text-rojo">{a._conflicto}</p>}
+      {!a._resuelta && !a._conflicto && (
         <div className="mt-3">
           <p className="mb-3 text-lg font-bold text-amber-900">{a.duda ?? "¿Cuánto?"}</p>
           {soloFaltaCantidad ? (

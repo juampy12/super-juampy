@@ -1,25 +1,21 @@
-import { COOKIE, crearSesion, opcionesCookie, rolDeClave } from "@/lib/server/auth";
+import { cookies } from "next/headers";
+import { COOKIE, cookieSesion, crearSesion, leerEnlaceInstalacion, leerSesion, rolDeClave } from "@/lib/server/auth";
 
-// Link de acceso: /entrar/<clave>. Se abre una vez y queda la sesión guardada.
+// Acceso: /entrar/<clave permanente> (el link que se manda por WhatsApp) o /entrar/i.<enlace de instalación>
+// (el que usa el ícono de la pantalla de inicio; vence y no es la clave permanente).
 export async function GET(req: Request, ctx: { params: Promise<{ clave: string }> }) {
   const { clave } = await ctx.params;
-  const rol = rolDeClave(clave);
   const url = new URL(req.url);
+  const rol = clave.startsWith("i.") ? await leerEnlaceInstalacion(clave.slice(2)) : rolDeClave(clave);
+  const res = (destino: string) => new Response(null, { status: 303, headers: { Location: new URL(destino, url).toString(), "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" } });
   if (!rol) {
+    // si ya tiene sesión (ej. el ícono con un enlace vencido), entra igual sin error
+    const c = await cookies();
+    if (await leerSesion(c.get(COOKIE)?.value)) return res("/");
     await new Promise((r) => setTimeout(r, 800)); // frena intentos al azar
-    return Response.redirect(new URL("/?acceso=invalido", url), 303);
+    return res("/?acceso=invalido");
   }
-  const token = await crearSesion(rol);
-  const destino = new URL("/", url);
-  const res = new Response(null, { status: 303, headers: { Location: destino.toString() } });
-  const partes = [
-    `${COOKIE}=${token}`,
-    `Path=${opcionesCookie.path}`,
-    `Max-Age=${opcionesCookie.maxAge}`,
-    "HttpOnly",
-    "SameSite=Lax",
-  ];
-  if (opcionesCookie.secure) partes.push("Secure");
-  res.headers.append("Set-Cookie", partes.join("; "));
-  return res;
+  const r = res("/");
+  r.headers.append("Set-Cookie", cookieSesion(await crearSesion(rol)));
+  return r;
 }

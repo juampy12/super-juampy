@@ -14,7 +14,9 @@ const COLS_PRODUCTO = "id,nombre,marca,presentacion,unidad_compra,unidades_por_b
 const COLS_ITEM =
   "id,producto_id,nombre,marca,presentacion,unidad,cantidad,cantidad_comprada,observaciones,estado,agregado_por,orden,created_at,updated_at";
 const COLS_PRECIO =
-  "id,producto_id,proveedor_id,item_id,jornada_id,fecha,cantidad,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,importe_total,costo_unitario,anulado";
+  "id,producto_id,proveedor_id,item_id,jornada_id,fecha,cantidad,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,importe_total,costo_unitario,anulado,cantidad_lista";
+const COLS_CONSULTA =
+  "id,producto_id,proveedor_id,item_id,fecha,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,costo_unitario,anulado,notas";
 
 function num<T extends Record<string, unknown>>(r: T, campos: (keyof T)[]): T {
   const o = { ...r };
@@ -25,7 +27,19 @@ function num<T extends Record<string, unknown>>(r: T, campos: (keyof T)[]): T {
 export const normItem = (r: Record<string, unknown>) => num(r, ["cantidad", "cantidad_comprada", "orden"]) as unknown as Item;
 export const normProducto = (r: Record<string, unknown>) => num(r, ["unidades_por_bulto", "veces_pedido"]) as unknown as Producto;
 export const normPrecio = (r: Record<string, unknown>) =>
-  num(r, ["cantidad", "unidades_por_bulto", "precio_unidad_compra", "descuento_pct", "precio_neto", "importe_total", "costo_unitario"]) as unknown as Precio;
+  ({
+    ...num(r, ["cantidad", "unidades_por_bulto", "precio_unidad_compra", "descuento_pct", "precio_neto", "importe_total", "costo_unitario", "cantidad_lista"]),
+    tipo: "compra",
+  }) as unknown as Precio;
+export const normConsulta = (r: Record<string, unknown>) =>
+  ({
+    ...num(r, ["unidades_por_bulto", "precio_unidad_compra", "descuento_pct", "precio_neto", "costo_unitario"]),
+    jornada_id: null,
+    cantidad: 1,
+    importe_total: 0,
+    cantidad_lista: 0,
+    tipo: "consulta",
+  }) as unknown as Precio;
 
 function chequear<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -44,13 +58,17 @@ export async function cargarEstado(rol: Rol): Promise<Estado> {
 
   let proveedores: Proveedor[] = [];
   let precios: Precio[] = [];
+  let consultas: Precio[] = [];
   if (rol === "comprador") {
-    const [pv, pr] = await Promise.all([
+    const [pv, pr, cs] = await Promise.all([
       s.from("compras_proveedores").select("id,nombre,telefono,notas,activo").order("nombre"),
+      // incluye anuladas de la jornada abierta para poder mostrarlas tachadas; el resto solo válidas
       s.from("compras_precios").select(COLS_PRECIO).eq("anulado", false).order("fecha", { ascending: false }).limit(5000),
+      s.from("compras_consultas").select(COLS_CONSULTA).eq("anulado", false).order("fecha", { ascending: false }).limit(2000),
     ]);
     proveedores = chequear(pv) as Proveedor[];
     precios = (chequear(pr) ?? []).map(normPrecio);
+    consultas = (chequear(cs) ?? []).map(normConsulta);
   }
 
   return {
@@ -59,6 +77,7 @@ export async function cargarEstado(rol: Rol): Promise<Estado> {
     productos: (chequear(productos) ?? []).map(normProducto),
     proveedores,
     precios,
+    consultas,
     jornada: (chequear(jornada) as Jornada | null) ?? null,
     servidor_at: new Date().toISOString(),
     realtime: datosRealtime(),
@@ -140,7 +159,10 @@ const itemDatos = z.object({
 
 const opSchema = z.discriminatedUnion("tipo", [
   z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("item.upsert"), datos: itemDatos }),
-  z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("item.sumar"), datos: z.object({ id: uuidZ, delta: z.number().min(-100000).max(100000) }) }),
+  z.object({
+    id: uuidZ, ts: z.number(), tipo: z.literal("item.sumar"),
+    datos: z.object({ id: uuidZ, delta: z.number().min(-100000).max(100000), unidad: txtN(40) }),
+  }),
   z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("item.borrar"), datos: z.object({ id: uuidZ }) }),
   z.object({
     id: uuidZ, ts: z.number(), tipo: z.literal("proveedor.upsert"),
@@ -163,13 +185,35 @@ const opSchema = z.discriminatedUnion("tipo", [
       precio_unidad_compra: z.number().min(0).max(1e10),
       descuento_pct: z.number().min(0).max(100),
       fecha: z.string().datetime({ offset: true }),
+      cantidad_lista: z.number().min(0).max(100000).nullable().optional(),
     }),
   }),
+  z.object({
+    id: uuidZ, ts: z.number(), tipo: z.literal("consulta.registrar"),
+    datos: z.object({
+      id: uuidZ,
+      item_id: uuidZ.nullable(),
+      producto_id: uuidZ.nullable(),
+      nombre: txt(120).min(1),
+      marca: txtN(80),
+      presentacion: txtN(80),
+      proveedor_id: uuidZ,
+      proveedor_nombre: txt(80).min(1),
+      unidad: txtN(40),
+      unidades_por_bulto: z.number().positive().max(10000).nullable(),
+      precio_unidad_compra: z.number().min(0).max(1e10),
+      descuento_pct: z.number().min(0).max(100),
+      fecha: z.string().datetime({ offset: true }),
+      notas: txtN(300),
+    }),
+  }),
+  z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("consulta.anular"), datos: z.object({ id: uuidZ }) }),
   z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("precio.anular"), datos: z.object({ id: uuidZ }) }),
   z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("jornada.iniciar"), datos: z.object({ id: uuidZ }) }),
   z.object({ id: uuidZ, ts: z.number(), tipo: z.literal("jornada.finalizar"), datos: z.object({ id: uuidZ }) }),
 ]);
 
+// El dueño solo maneja la lista. Precios, proveedores, jornadas y consultas son del comprador.
 const PERMISOS_DUENO = new Set(["item.upsert", "item.sumar", "item.borrar"]);
 
 export interface ResultadoOp {
@@ -235,8 +279,8 @@ async function aplicarOp(rol: Rol, op: Op) {
               unidad: normalizarUnidad(d.unidad),
               cantidad: d.cantidad ?? 1,
               observaciones: d.observaciones ?? null,
-              estado: d.estado ?? "pendiente",
-              agregado_por: d.agregado_por ?? rol,
+              estado: rol === "comprador" && d.estado === "sin_stock" ? "sin_stock" : "pendiente",
+              agregado_por: rol, // nunca se confía en lo que manda el celular
               orden: d.orden ?? Date.now(),
             },
             { onConflict: "id", ignoreDuplicates: true },
@@ -256,7 +300,7 @@ async function aplicarOp(rol: Rol, op: Op) {
         if (d[k] !== undefined) cambios[k] = d[k];
       }
       if (d.unidad !== undefined) cambios.unidad = normalizarUnidad(d.unidad);
-      if (d.estado !== undefined) {
+      if (d.estado !== undefined && rol === "comprador") {
         cambios.estado =
           d.estado === "sin_stock" ? "sin_stock" : previo.cantidad_comprada > 0 ? (previo.cantidad_comprada >= (d.cantidad ?? previo.cantidad) ? "comprado" : "parcial") : "pendiente";
       } else if (d.cantidad !== undefined && previo.cantidad_comprada > 0) {
@@ -280,7 +324,8 @@ async function aplicarOp(rol: Rol, op: Op) {
       return;
     }
     case "item.sumar": {
-      chequear(await s.rpc("compras_item_sumar", { p_id: op.datos.id, p_delta: op.datos.delta }));
+      // idempotente (op.id) y sin mezclar unidades
+      chequear(await s.rpc("compras_item_sumar", { p_id: op.datos.id, p_delta: op.datos.delta, p_op_id: op.id, p_unidad: normalizarUnidad(op.datos.unidad) }));
       return;
     }
     case "item.borrar": {
@@ -330,9 +375,12 @@ async function aplicarOp(rol: Rol, op: Op) {
         descuento_pct: d.descuento_pct,
       });
       let item_id = d.item_id;
+      let cantidad_lista: number = 0;
       if (item_id) {
-        const it = await s.from("compras_items").select("id").eq("id", item_id).maybeSingle();
+        const it = await s.from("compras_items").select("id,unidad").eq("id", item_id).maybeSingle();
         if (!it.data) item_id = null;
+        else if (d.cantidad_lista !== undefined) cantidad_lista = d.cantidad_lista ?? 0; // null = no descontar
+        else cantidad_lista = normalizarUnidad(it.data.unidad as string | null) === unidad || !it.data.unidad ? d.cantidad : 0; // celulares viejos
       }
       chequear(
         await s.rpc("compras_registrar_precio", {
@@ -350,9 +398,37 @@ async function aplicarOp(rol: Rol, op: Op) {
             precio_neto: calc.precio_neto,
             importe_total: calc.importe_total,
             costo_unitario: calc.costo_unitario,
+            cantidad_lista,
           },
         }),
       );
+      return;
+    }
+    case "consulta.registrar": {
+      const d = op.datos;
+      const producto_id = await resolverProducto({ producto_id: d.producto_id, nombre: d.nombre, marca: d.marca, presentacion: d.presentacion, unidad: d.unidad, unidades_por_bulto: d.unidades_por_bulto });
+      const proveedor_id = await resolverProveedor(d.proveedor_id, d.proveedor_nombre);
+      const unidad = normalizarUnidad(d.unidad);
+      const calc = calcularCompra({ cantidad: 1, unidad, unidades_por_bulto: d.unidades_por_bulto, precio_unidad_compra: d.precio_unidad_compra, descuento_pct: d.descuento_pct });
+      let item_id = d.item_id;
+      if (item_id) {
+        const it = await s.from("compras_items").select("id").eq("id", item_id).maybeSingle();
+        if (!it.data) item_id = null;
+      }
+      chequear(
+        await s.from("compras_consultas").upsert(
+          {
+            id: d.id, producto_id, proveedor_id, item_id, fecha: d.fecha, unidad, unidades_por_bulto: d.unidades_por_bulto,
+            precio_unidad_compra: d.precio_unidad_compra, descuento_pct: d.descuento_pct, precio_neto: calc.precio_neto,
+            costo_unitario: calc.costo_unitario, notas: d.notas ?? null,
+          },
+          { onConflict: "id", ignoreDuplicates: true },
+        ),
+      );
+      return;
+    }
+    case "consulta.anular": {
+      chequear(await s.from("compras_consultas").update({ anulado: true, anulado_at: new Date().toISOString() }).eq("id", op.datos.id));
       return;
     }
     case "precio.anular": {
@@ -389,6 +465,9 @@ export async function armarResumen(jornada_id: string, iniciada_at: string) {
   const sinJornada = productoIds.length
     ? (chequear(await s.from("compras_precios").select(COLS_PRECIO).in("producto_id", productoIds).eq("anulado", false).is("jornada_id", null).limit(5000)) ?? []).map(normPrecio)
     : [];
+  const consultas = productoIds.length
+    ? (chequear(await s.from("compras_consultas").select(COLS_CONSULTA).in("producto_id", productoIds).eq("anulado", false).limit(5000)) ?? []).map(normConsulta)
+    : [];
   const [provs, prods, items] = await Promise.all([
     s.from("compras_proveedores").select("id,nombre,telefono,notas,activo"),
     productoIds.length ? s.from("compras_productos").select("id,nombre,marca,presentacion").in("id", productoIds) : Promise.resolve({ data: [], error: null }),
@@ -404,6 +483,7 @@ export async function armarResumen(jornada_id: string, iniciada_at: string) {
     jornada_id,
     fecha: iniciada_at,
     precios: [...deJornada, ...previos, ...sinJornada],
+    consultas,
     proveedores: chequear(provs) as Proveedor[],
     nombres,
     items: (chequear(items) ?? []).map(normItem),
@@ -414,8 +494,11 @@ export async function armarResumen(jornada_id: string, iniciada_at: string) {
 
 export async function historialDeProducto(producto_id: string) {
   const s = db();
-  const r = await s.from("compras_precios").select(COLS_PRECIO).eq("producto_id", producto_id).order("fecha", { ascending: false }).limit(1000);
-  return (chequear(r) ?? []).map(normPrecio);
+  const [r, c] = await Promise.all([
+    s.from("compras_precios").select(COLS_PRECIO).eq("producto_id", producto_id).order("fecha", { ascending: false }).limit(1000),
+    s.from("compras_consultas").select(COLS_CONSULTA).eq("producto_id", producto_id).order("fecha", { ascending: false }).limit(500),
+  ]);
+  return { precios: (chequear(r) ?? []).map(normPrecio), consultas: (chequear(c) ?? []).map(normConsulta) };
 }
 
 export async function preciosEnRango(desde: string, hasta: string, proveedor_id?: string | null) {
@@ -441,6 +524,13 @@ export async function todosLosPrecios() {
     if (lote.length < 1000) break;
   }
   return filas;
+}
+
+export async function todasLasConsultas(desde?: string | null, hasta?: string | null) {
+  const s = db();
+  let q = s.from("compras_consultas").select(COLS_CONSULTA).order("fecha", { ascending: false }).limit(20000);
+  if (desde && hasta) q = q.gte("fecha", desde).lt("fecha", hasta);
+  return (chequear(await q) ?? []).map(normConsulta);
 }
 
 export async function catalogoParaDictado(limite = 400) {

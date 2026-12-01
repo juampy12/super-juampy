@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { nombreCompleto, pesos, resumirJornada, uuid } from "@/lib/calculos";
 import { avisar, encolar, sincronizar, useApp } from "@/lib/cliente/store";
+import { setProveedorActivo } from "@/lib/cliente/proveedorActivo";
 import type { Item, Jornada as TJornada } from "@/lib/tipos";
 import { Boton, Cargando, Hoja, Vacio, fechaCorta, fechaHora } from "../ui";
 import { SIN_PRECIOS, SIN_PRODUCTOS, SIN_PROVEEDORES, TarjetaNumero, VistaResumen } from "./comun";
@@ -14,6 +15,7 @@ export function Jornada() {
   const precios = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
   const proveedores = useApp((e) => e.datos?.proveedores ?? SIN_PROVEEDORES);
   const productos = useApp((e) => e.datos?.productos ?? SIN_PRODUCTOS);
+  const consultas = useApp((e) => e.datos?.consultas ?? SIN_PRECIOS);
   const online = useApp((e) => e.online);
   const [confirmar, setConfirmar] = useState(false);
   const [historial, setHistorial] = useState<TJornada[] | null>(null);
@@ -40,12 +42,13 @@ export function Jornada() {
       const it = items.find((i) => i.id === p.item_id);
       if (it) nombres.set(p.producto_id, nombreCompleto(it));
     }
-    return resumirJornada({ jornada_id: jornada.id, fecha: jornada.iniciada_at, precios, proveedores, nombres, items });
-  }, [jornada, precios, proveedores, productos, items]);
+    return resumirJornada({ jornada_id: jornada.id, fecha: jornada.iniciada_at, precios, consultas, proveedores, nombres, items });
+  }, [jornada, precios, consultas, proveedores, productos, items]);
 
   async function finalizar() {
     if (!jornada) return;
     encolar({ tipo: "jornada.finalizar", datos: { id: jornada.id } });
+    setProveedorActivo(null);
     setConfirmar(false);
     avisar("Jornada finalizada. Resumen guardado.", "ok");
     await sincronizar();

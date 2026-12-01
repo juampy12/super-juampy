@@ -1,10 +1,10 @@
 "use client";
 import { useMemo, useState } from "react";
-import { compararProveedores, etiquetaUnidad, nombreCompleto, normalizarTexto, numero, pesos } from "@/lib/calculos";
+import { cantidadDescontada, compararProveedores, etiquetaUnidad, nombreCompleto, normalizarTexto, numero, pesos, ultimoPrecio } from "@/lib/calculos";
 import { avisar, encolar, useApp } from "@/lib/cliente/store";
 import type { Item, Precio } from "@/lib/tipos";
 import { EditarItem } from "../Productos";
-import { Boton, Vacio, cx, fechaCorta, fechaHora } from "../ui";
+import { BotonWhatsApp, Boton, Vacio, cx, fechaCorta, fechaHora } from "../ui";
 import { RegistrarCompra } from "./RegistrarCompra";
 import { SIN_PRECIOS, textoPrecioRegistro, useNombresProveedor } from "./comun";
 
@@ -14,8 +14,11 @@ type Filtro = "pendientes" | "comprados" | "sin_stock" | "todos";
 export function ListaCompras({ onVerProducto }: { onVerProducto: (producto_id: string) => void }) {
   const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
   const precios = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
+  const consultas = useApp((e) => e.datos?.consultas ?? SIN_PRECIOS);
+  const registros = useMemo(() => [...precios, ...consultas], [precios, consultas]);
   const nombresProv = useNombresProveedor();
   const [filtro, setFiltro] = useState<Filtro>("pendientes");
+  const [modoRegistro, setModoRegistro] = useState<"compra" | "consulta">("compra");
   const [buscar, setBuscar] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [registrando, setRegistrando] = useState<string | null>(null);
@@ -60,6 +63,7 @@ export function ListaCompras({ onVerProducto }: { onVerProducto: (producto_id: s
           </button>
         ))}
       </div>
+      {items.length > 0 && <BotonWhatsApp items={items} className="w-full !py-2 !text-base" />}
       {items.length > 8 && <input className="campo !py-3 !text-lg" placeholder="Buscar en la lista…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />}
 
       {visibles.length === 0 ? (
@@ -67,7 +71,18 @@ export function ListaCompras({ onVerProducto }: { onVerProducto: (producto_id: s
       ) : (
         <ul className="flex flex-col gap-2">
           {visibles.map((i) => (
-            <FilaItem key={i.id} item={i} precios={precios} nombresProv={nombresProv} onAbrir={() => setAbierto(i.id)} onRegistrar={() => setRegistrando(i.id)} />
+            <FilaItem
+              key={i.id}
+              item={i}
+              precios={precios}
+              registros={registros}
+              nombresProv={nombresProv}
+              onAbrir={() => setAbierto(i.id)}
+              onRegistrar={() => {
+                setModoRegistro("compra");
+                setRegistrando(i.id);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -82,8 +97,9 @@ export function ListaCompras({ onVerProducto }: { onVerProducto: (producto_id: s
               item={itemAbierto}
               precios={precios}
               nombresProv={nombresProv}
-              onRegistrar={() => {
+              onRegistrar={(modo) => {
                 setAbierto(null);
+                setModoRegistro(modo);
                 setRegistrando(itemAbierto.id);
               }}
               onVerPrecios={
@@ -98,14 +114,28 @@ export function ListaCompras({ onVerProducto }: { onVerProducto: (producto_id: s
           }
         />
       )}
-      {itemRegistrando && <RegistrarCompra item={itemRegistrando} onCerrar={() => setRegistrando(null)} />}
+      {itemRegistrando && <RegistrarCompra key={itemRegistrando.id + modoRegistro} item={itemRegistrando} modoInicial={modoRegistro} onCerrar={() => setRegistrando(null)} />}
     </div>
   );
 }
 
-function FilaItem({ item: i, precios, nombresProv, onAbrir, onRegistrar }: { item: Item; precios: Precio[]; nombresProv: Map<string, string>; onAbrir: () => void; onRegistrar: () => void }) {
-  const ultimo = i.producto_id ? precios.find((p) => p.producto_id === i.producto_id && !p.anulado) : undefined;
-  const mejor = i.producto_id ? compararProveedores(precios, i.producto_id).find((f) => f.es_minimo) : undefined;
+function FilaItem({
+  item: i,
+  precios,
+  registros,
+  nombresProv,
+  onAbrir,
+  onRegistrar,
+}: {
+  item: Item;
+  precios: Precio[];
+  registros: Precio[];
+  nombresProv: Map<string, string>;
+  onAbrir: () => void;
+  onRegistrar: () => void;
+}) {
+  const ultimo = i.producto_id ? ultimoPrecio(precios, i.producto_id) : null;
+  const mejor = i.producto_id && ultimo ? compararProveedores(registros, i.producto_id, ultimo).find((f) => f.es_minimo && f.valor != null) : undefined;
   const comprado = i.estado === "comprado";
   return (
     <li
@@ -121,18 +151,18 @@ function FilaItem({ item: i, precios, nombresProv, onAbrir, onRegistrar }: { ite
           </span>
           {comprado && <span className="text-base font-bold text-green-800">✓ Comprado</span>}
           {i.estado === "sin_stock" && <span className="text-base font-bold text-gray-600">✗ Sin stock</span>}
-          {i._local && <span className="text-xs font-bold text-amber-700">• sin enviar</span>}
+          {i._local && <span className="rounded bg-amber-100 px-1 text-xs font-bold text-amber-800">📱 en el celular, falta enviar</span>}
         </div>
         <div className={cx("text-lg font-semibold leading-tight", comprado && "line-through decoration-2 opacity-70")}>{nombreCompleto(i)}</div>
         {i.observaciones && <div className="text-sm text-gray-600">📝 {i.observaciones}</div>}
         {ultimo && (
           <div className="mt-1 text-sm text-gray-600">
-            Último: <b>{textoPrecioRegistro(ultimo)}</b> · {nombresProv.get(ultimo.proveedor_id)} · {fechaCorta(ultimo.fecha)}
+            Pagado: <b>{textoPrecioRegistro(ultimo)}</b> · {nombresProv.get(ultimo.proveedor_id)} · {fechaCorta(ultimo.fecha)}
           </div>
         )}
         {mejor && ultimo && mejor.proveedor_id !== ultimo.proveedor_id && (
           <div className="text-sm font-semibold text-green-700">
-            ★ Más barato: {nombresProv.get(mejor.proveedor_id)} {textoPrecioRegistro(mejor.registro)} ({fechaCorta(mejor.registro.fecha)})
+            ★ Más barato: {nombresProv.get(mejor.proveedor_id)} {textoPrecioRegistro(mejor.registro)} ({mejor.registro.tipo === "consulta" ? "consultado" : "pagado"} {fechaCorta(mejor.registro.fecha)})
           </div>
         )}
       </button>
@@ -156,7 +186,7 @@ function AccionesItem({
   item: Item;
   precios: Precio[];
   nombresProv: Map<string, string>;
-  onRegistrar: () => void;
+  onRegistrar: (modo: "compra" | "consulta") => void;
   onVerPrecios?: () => void;
 }) {
   const compras = precios.filter((p) => p.item_id === item.id && !p.anulado);
@@ -165,7 +195,7 @@ function AccionesItem({
   return (
     <div className="mb-2 flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
-        <Boton color="verde" className="py-4" onClick={onRegistrar}>
+        <Boton color="verde" className="py-4" onClick={() => onRegistrar("compra")}>
           $ Registrar compra
         </Boton>
         <Boton
@@ -179,6 +209,9 @@ function AccionesItem({
           {sinStock ? "↺ Sí hay" : "✗ No hay stock"}
         </Boton>
       </div>
+      <Boton color="blanco" onClick={() => onRegistrar("consulta")}>
+        🔎 Anotar precio consultado (sin comprar)
+      </Boton>
       {onVerPrecios && (
         <Boton color="blanco" onClick={onVerPrecios}>
           📈 Ver historial y comparar precios
@@ -191,10 +224,13 @@ function AccionesItem({
             {compras.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2 text-base">
                 <span>
-                  {numero(c.cantidad)} {etiquetaUnidad(c.unidad, c.cantidad)} · {pesos(c.precio_neto)} · {nombresProv.get(c.proveedor_id)}
+                  {numero(c.cantidad)} {etiquetaUnidad(c.unidad, c.cantidad)}
+                  {c.unidades_por_bulto ? ` x${numero(c.unidades_por_bulto)}` : ""} · {pesos(c.precio_neto)} · {nombresProv.get(c.proveedor_id)}
                   <span className="block text-sm text-gray-600">
                     {fechaHora(c.fecha)} · Total {pesos(c.importe_total)}
+                    {cantidadDescontada(c) !== c.cantidad && ` · descontó ${numero(cantidadDescontada(c))} ${etiquetaUnidad(item.unidad, cantidadDescontada(c))} de la lista`}
                   </span>
+                  {(c as Precio & { _local?: boolean })._local && <span className="block text-xs font-bold text-amber-800">📱 en el celular, falta enviar</span>}
                 </span>
                 {anulando === c.id ? (
                   <span className="flex gap-1">
