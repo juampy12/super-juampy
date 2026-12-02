@@ -174,10 +174,8 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
   const [obs, setObs] = useState(item.observaciones ?? "");
   const [sucursal, setSucursal] = useState<Sucursal | null>(item.sucursal);
   const [upbTexto, setUpbTexto] = useState(item.unidades_por_bulto ? String(item.unidades_por_bulto) : "");
-  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
   const upbNum = parseNumeroAR(upbTexto);
   const upb = esAgrupada(unidad) && normalizarUnidad(unidad) !== "docena" && upbNum && upbNum > 1 ? upbNum : null;
-  const rol = useApp((e) => e.datos?.rol);
 
   function guardar() {
     const d: Partial<Item> & { id: string } = { id: item.id };
@@ -196,13 +194,6 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
     onCerrar();
   }
 
-  function borrar() {
-    encolar({ tipo: "item.borrar", datos: { id: item.id } });
-    avisar("Producto sacado de la lista", "ok");
-    onCerrar();
-  }
-
-  const yaComprado = item.cantidad_comprada > 0;
 
   return (
     <Hoja
@@ -221,6 +212,7 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
       }
     >
       {(item.anotado_por || item.cambiado_por) && <QuienAnoto item={item} className="mb-2 !text-base" />}
+      <SacarDeLaLista item={item} onSacado={onCerrar} />
       {extra}
       <Etiqueta>Cantidad</Etiqueta>
       <Contador valor={cantidad} onCambio={setCantidad} />
@@ -238,27 +230,6 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
       <Etiqueta>Sucursal</Etiqueta>
       <SelectorSucursal valor={sucursal} onCambio={setSucursal} />
 
-      <div className="mt-8 border-t border-gray-200 pt-5">
-        {yaComprado && rol === "dueno" ? (
-          <p className="text-base text-gray-500">Ya se compró una parte, por eso no se puede borrar.</p>
-        ) : !confirmarBorrar ? (
-          <button onClick={() => setConfirmarBorrar(true)} className="w-full rounded-2xl border-2 border-rojo px-4 py-3 text-lg font-bold text-rojo">
-            Sacar de la lista
-          </button>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-center text-lg font-semibold">¿Seguro que lo sacamos?</p>
-            <div className="flex gap-3">
-              <Boton color="blanco" className="flex-1" onClick={() => setConfirmarBorrar(false)}>
-                No
-              </Boton>
-              <Boton color="rojo" className="flex-1" onClick={borrar}>
-                Sí, sacar
-              </Boton>
-            </div>
-          </div>
-        )}
-      </div>
     </Hoja>
   );
 }
@@ -293,5 +264,60 @@ export function QuienAnoto({ item, className }: { item: Item; className?: string
       {item.anotado_por && `Anotó ${item.anotado_por}${item.created_at ? ` · ${hora(item.created_at)}` : ""}`}
       {item.cambiado_por && item.cambiado_por !== item.anotado_por && `${item.anotado_por ? " · " : ""}Cambió ${item.cambiado_por}`}
     </span>
+  );
+}
+
+/**
+ * "Sacar de la lista", bien visible arriba de todo (para cuando se anotó algo por error).
+ * Pide confirmación. Si ya se compró una parte, el modo dueño no puede borrarlo (se perdería lo pagado).
+ */
+export function SacarDeLaLista({ item, onSacado, compacto }: { item: Item; onSacado?: () => void; compacto?: boolean }) {
+  const rol = useApp((e) => e.datos?.rol);
+  const [confirmar, setConfirmar] = useState(false);
+  const bloqueado = item.cantidad_comprada > 0 && rol === "dueno";
+
+  function sacar() {
+    encolar({ tipo: "item.borrar", datos: { id: item.id } });
+    avisar(`${nombreCompleto(item)}: sacado de la lista`, "ok");
+    setConfirmar(false);
+    onSacado?.();
+  }
+
+  if (bloqueado) return compacto ? null : <p className="mb-3 rounded-xl bg-gray-100 px-3 py-2 text-base text-gray-600">Ya se compró una parte, por eso no se puede sacar. Podés cambiar la cantidad.</p>;
+  if (!confirmar) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirmar(true)}
+        aria-label={`Sacar ${item.nombre} de la lista`}
+        className={compacto ? "h-14 w-14 rounded-xl bg-red-50 text-2xl text-rojo active:bg-red-100" : "mb-3 w-full rounded-2xl border-2 border-rojo bg-white px-4 py-3 text-lg font-bold text-rojo active:bg-red-50"}
+      >
+        {compacto ? "🗑" : "🗑 Sacar de la lista (lo anoté mal / no va)"}
+      </button>
+    );
+  }
+  return (
+    <Hoja
+      abierta
+      onCerrar={() => setConfirmar(false)}
+      titulo="¿Sacarlo de la lista?"
+      pie={
+        <div className="flex gap-3">
+          <Boton color="blanco" className="flex-1" onClick={() => setConfirmar(false)}>
+            No
+          </Boton>
+          <Boton color="rojo" className="flex-1" onClick={sacar}>
+            Sí, sacar
+          </Boton>
+        </div>
+      }
+    >
+      <p className="text-xl">
+        <b>
+          {numero(item.cantidad)} {etiquetaUnidad(item.unidad, item.cantidad)} {nombreCompleto(item)}
+        </b>
+        {item.sucursal && <EtiquetaSucursal sucursal={item.sucursal} className="ml-2 align-middle" />}
+      </p>
+    </Hoja>
   );
 }

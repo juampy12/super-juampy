@@ -6,7 +6,7 @@ import { encolar, useApp } from "@/lib/cliente/store";
 import { itemsDeSucursal, NOMBRE_SUCURSAL, SUCURSALES, type VistaSucursal } from "@/lib/sucursales";
 import type { Item, Sucursal } from "@/lib/tipos";
 import { Dictado, Microfono } from "./Dictado";
-import { AgregarManual, EditarItem, QuienAnoto, TextoCantidad } from "./Productos";
+import { AgregarManual, EditarItem, QuienAnoto, SacarDeLaLista, TextoCantidad } from "./Productos";
 import { ChipSucursal, EtiquetaSucursal, PedirSucursal } from "./Sucursal";
 import { BotonWhatsApp, ErroresPendientes, EstadoSync, Vacio, cx } from "./ui";
 
@@ -163,14 +163,18 @@ function FilaDueno({ i, mostrarSinSucursal, onEditar }: { i: Item; mostrarSinSuc
         <button aria-label={`Sumar uno a ${i.nombre}`} onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: 1, unidad: i.unidad } })} className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300">
           +
         </button>
-        <button
-          aria-label={`Restar uno a ${i.nombre}`}
-          disabled={i.cantidad <= 1}
-          onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: -1, unidad: i.unidad } })}
-          className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300 disabled:opacity-30"
-        >
-          −
-        </button>
+        {i.cantidad > 1 ? (
+          <button
+            aria-label={`Restar uno a ${i.nombre}`}
+            onClick={() => encolar({ tipo: "item.sumar", datos: { id: i.id, delta: -1, unidad: i.unidad } })}
+            className="h-14 w-14 rounded-xl bg-gray-200 text-3xl font-bold active:bg-gray-300"
+          >
+            −
+          </button>
+        ) : (
+          // con 1, en vez de "−" se puede sacar directo (pide confirmación)
+          <SacarDeLaLista item={i} compacto />
+        )}
       </div>
     </li>
   );
