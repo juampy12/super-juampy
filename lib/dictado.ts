@@ -24,6 +24,10 @@ export const accionSchema = z.object({
   presentacion: z.string().nullable().describe("Tamaño/variedad dicha, ej '2 L', '1,5 L', '1 kg', '000', '500 g'. null si no se dijo"),
   unidad: z.string().nullable().describe("Unidad de compra en singular: caja, bulto, fardo, pack, paquete, bolsa, unidad, kilo, docena, cajon u otra dicha. null si no se dijo"),
   cantidad: z.number().nullable().describe("Cantidad numérica dicha. Para sumar/restar es la cantidad a sumar/restar. null si no se dijo"),
+  unidades_por_bulto: z
+    .number()
+    .nullable()
+    .describe("Cuántas unidades trae cada caja/bulto/fardo/pack/display dicho: 'dos cajas DE DOCE' = 12, 'fardo de seis' = 6, 'pack de cuatro' = 4. null si no se dijo. NUNCA es el tamaño (2 L, 10 kg) ni la cantidad pedida."),
   observaciones: z.string().nullable().describe("Aclaraciones dichas, ej 'que sea sin TACC', 'si no hay, traer la de 1 L'"),
   duda: z.string().nullable().describe("Pregunta corta y concreta SOLO sobre el dato ambiguo. null si no hay duda."),
   opciones: z.array(opcionSchema).describe("Opciones para resolver la duda (máx 4). Vacío si no hay duda o si la duda es solo la cantidad."),

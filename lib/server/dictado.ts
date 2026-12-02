@@ -2,7 +2,7 @@ import "server-only";
 import { generateText, Output, type LanguageModel } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { interpretacionSchema, type Interpretacion } from "../dictado";
-import { normalizarUnidad } from "../calculos";
+import { esAgrupada, normalizarUnidad } from "../calculos";
 import type { Item, Producto } from "../tipos";
 
 // IA del dictado: Google AI Studio directo (GOOGLE_GENERATIVE_AI_API_KEY), plan gratuito.
@@ -52,11 +52,16 @@ REGLAS IMPORTANTES
 12. NO OMITAS NADA: cada producto o cambio mencionado es UNA acción, en el mismo orden en que se dijo, aunque se repita el producto.
     Si el mismo producto aparece en unidades distintas (ej: "tres botellas más de Coca" y Coca está anotada en cajas), van como acciones separadas
     con su propia unidad (sumar con unidad "botella"); nunca conviertas ni juntes unidades distintas.
+13. CONTENIDO DE CAJAS Y BULTOS: si dice cuántas unidades trae cada caja/bulto/fardo/pack ("dos cajas de doce", "un fardo de seis", "pack de cuatro",
+    "caja por veinticuatro", "bulto de diez paquetes"), ponelo en unidades_por_bulto (12, 6, 4, 24, 10) y NO lo repitas en observaciones.
+    No lo confundas con el tamaño del producto: "bulto de diez kilos de azúcar" -> presentacion "10 kg", unidades_por_bulto null;
+    "caja de doce de Coca de medio litro" -> unidad caja, unidades_por_bulto 12, presentacion "500 ml".
+    "una docena" ya es 12: unidad docena, unidades_por_bulto null. Si no lo dijo, null (no lo inventes ni lo saques del catálogo).
 11. Ignorá muletillas ("este", "eh", "bueno", "anotame", "poneme").`;
 
 function contexto(lista: Item[], catalogo: Producto[]) {
   const l = lista
-    .map((i) => `- item_id=${i.id} | ${i.cantidad} ${i.unidad ?? ""} | ${i.nombre} | marca=${i.marca ?? "-"} | pres=${i.presentacion ?? "-"}${i.observaciones ? ` | obs=${i.observaciones}` : ""}`)
+    .map((i) => `- item_id=${i.id} | ${i.cantidad} ${i.unidad ?? ""}${i.unidades_por_bulto ? ` x${i.unidades_por_bulto}` : ""} | ${i.nombre} | marca=${i.marca ?? "-"} | pres=${i.presentacion ?? "-"}${i.observaciones ? ` | obs=${i.observaciones}` : ""}`)
     .join("\n");
   const c = catalogo
     .map((p) => `- id=${p.id} | ${p.nombre} | marca=${p.marca ?? "-"} | pres=${p.presentacion ?? "-"} | unidad=${p.unidad_compra ?? "-"}${p.unidades_por_bulto ? ` x${p.unidades_por_bulto}` : ""}`)
@@ -131,6 +136,9 @@ export function sanear(r: Interpretacion, lista: Item[], catalogo: Producto[]): 
       }));
       b.unidad = normalizarUnidad(b.unidad);
       if (b.cantidad !== null && (!Number.isFinite(b.cantidad) || b.cantidad <= 0)) b.cantidad = null;
+      // el contenido por caja solo tiene sentido en unidades que agrupan (caja, bulto, fardo, pack…)
+      const upb = b.unidades_por_bulto ?? null;
+      b.unidades_por_bulto = upb != null && Number.isFinite(upb) && upb > 1 && upb <= 10000 && esAgrupada(b.unidad) && b.unidad !== "docena" ? upb : null;
       // si referencia a ítem inexistente, una modificación se convierte en duda
       if (b.tipo !== "agregar" && !b.item_id) {
         if (b.tipo === "sumar" && b.nombre) {

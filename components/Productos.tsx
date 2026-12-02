@@ -1,18 +1,22 @@
 "use client";
 // Carga manual y edición de productos de la lista (compartido por los dos modos).
 import { useMemo, useState } from "react";
-import { etiquetaUnidad, nombreCompleto, normalizarTexto, normalizarUnidad, numero, uuid } from "@/lib/calculos";
+import { esAgrupada, etiquetaUnidad, nombreCompleto, normalizarTexto, normalizarUnidad, numero, parseNumeroAR, uuid } from "@/lib/calculos";
 import { renglonCompatible, renglonesOtraUnidad } from "@/lib/lista";
 import { avisar, encolar, useApp } from "@/lib/cliente/store";
-import type { Item, Producto } from "@/lib/tipos";
-import { Boton, Contador, Etiqueta, Hoja, SelectorUnidad, cx } from "./ui";
+import { itemsParaSumar, nombreSucursal } from "@/lib/sucursales";
+import type { Item, Producto, Sucursal } from "@/lib/tipos";
+import { EtiquetaSucursal, SelectorSucursal } from "./Sucursal";
+import { Boton, CampoNumero, Contador, Etiqueta, Hoja, SelectorUnidad, cx } from "./ui";
 
 const SIN_PRODUCTOS: Producto[] = [];
 const SIN_ITEMS: Item[] = [];
 
-export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
+export function AgregarManual({ sucursal, onCerrar }: { sucursal: Sucursal; onCerrar: () => void }) {
   const productos = useApp((e) => e.datos?.productos ?? SIN_PRODUCTOS);
-  const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  const todos = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  // solo se suma a renglones de esta sucursal
+  const items = useMemo(() => itemsParaSumar(todos, sucursal), [todos, sucursal]);
   const rol = useApp((e) => e.datos?.rol ?? "dueno");
   const [busqueda, setBusqueda] = useState("");
   const [elegido, setElegido] = useState<Producto | null>(null);
@@ -22,7 +26,10 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
   const [unidad, setUnidad] = useState<string | null>(null);
   const [cantidad, setCantidad] = useState(1);
   const [obs, setObs] = useState("");
+  const [upbTexto, setUpbTexto] = useState("");
   const [paso, setPaso] = useState<"buscar" | "datos">("buscar");
+  const upbNum = parseNumeroAR(upbTexto);
+  const upb = esAgrupada(unidad) && normalizarUnidad(unidad) !== "docena" && upbNum && upbNum > 1 ? upbNum : null;
 
   const enLista = useMemo(() => new Set(items.map((i) => i.producto_id).filter(Boolean)), [items]);
   const frecuentes = useMemo(() => productos.filter((p) => !enLista.has(p.id)).slice(0, 12), [productos, enLista]);
@@ -44,6 +51,7 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
     setMarca(p.marca ?? "");
     setPresentacion(p.presentacion ?? "");
     setUnidad(normalizarUnidad(p.unidad_compra));
+    setUpbTexto(p.unidades_por_bulto ? String(p.unidades_por_bulto) : "");
     setPaso("datos");
   }
 
@@ -55,7 +63,7 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
 
   function guardar() {
     if (!nombre.trim()) return;
-    const pedido = { producto_id: elegido?.id ?? null, nombre, marca: marca.trim() || null, presentacion: presentacion.trim() || null, unidad };
+    const pedido = { producto_id: elegido?.id ?? null, nombre, marca: marca.trim() || null, presentacion: presentacion.trim() || null, unidad, unidades_por_bulto: upb };
     // solo se suma si es el mismo producto Y la misma unidad (nunca cajas con botellas)
     const igual = renglonCompatible(items, pedido);
     if (igual) {
@@ -75,6 +83,8 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
           observaciones: obs.trim() || null,
           agregado_por: rol,
           orden: Date.now(),
+          sucursal,
+          unidades_por_bulto: upb,
         },
       });
       avisar(renglonesOtraUnidad(items, pedido).length ? "Agregado aparte (el mismo producto ya estaba en otra unidad)" : "Agregado a la lista", "ok");
@@ -86,7 +96,12 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
     <Hoja
       abierta
       onCerrar={onCerrar}
-      titulo={paso === "buscar" ? "Agregar producto" : nombreCompleto({ nombre: nombre || "Producto", marca, presentacion })}
+      titulo={
+        <span>
+          {paso === "buscar" ? "Agregar producto" : nombreCompleto({ nombre: nombre || "Producto", marca, presentacion })}
+          <span className="block text-base font-semibold text-gray-600">Para {nombreSucursal(sucursal)}</span>
+        </span>
+      }
       pie={
         paso === "datos" ? (
           <div className="flex gap-3">
@@ -135,6 +150,7 @@ export function AgregarManual({ onCerrar }: { onCerrar: () => void }) {
           <Contador valor={cantidad} onCambio={setCantidad} />
           <Etiqueta>¿En qué viene?</Etiqueta>
           <SelectorUnidad valor={unidad} onCambio={setUnidad} cantidad={cantidad} />
+          {esAgrupada(unidad) && normalizarUnidad(unidad) !== "docena" && <CampoContenido unidad={unidad} valor={upbTexto} onCambio={setUpbTexto} />}
           <Etiqueta>Producto</Etiqueta>
           <input className="campo" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre" />
           <div className="mt-3 grid grid-cols-2 gap-3">
@@ -156,7 +172,11 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
   const [presentacion, setPresentacion] = useState(item.presentacion ?? "");
   const [nombre, setNombre] = useState(item.nombre);
   const [obs, setObs] = useState(item.observaciones ?? "");
+  const [sucursal, setSucursal] = useState<Sucursal | null>(item.sucursal);
+  const [upbTexto, setUpbTexto] = useState(item.unidades_por_bulto ? String(item.unidades_por_bulto) : "");
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  const upbNum = parseNumeroAR(upbTexto);
+  const upb = esAgrupada(unidad) && normalizarUnidad(unidad) !== "docena" && upbNum && upbNum > 1 ? upbNum : null;
   const rol = useApp((e) => e.datos?.rol);
 
   function guardar() {
@@ -167,6 +187,8 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
     if ((presentacion.trim() || null) !== item.presentacion) d.presentacion = presentacion.trim() || null;
     if (nombre.trim() && nombre.trim() !== item.nombre) d.nombre = nombre.trim();
     if ((obs.trim() || null) !== item.observaciones) d.observaciones = obs.trim() || null;
+    if (sucursal && sucursal !== item.sucursal) d.sucursal = sucursal;
+    if ((upb ?? null) !== (item.unidades_por_bulto ?? null)) d.unidades_por_bulto = upb;
     if (Object.keys(d).length > 1) {
       encolar({ tipo: "item.upsert", datos: d });
       avisar("Cambios guardados", "ok");
@@ -186,7 +208,12 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
     <Hoja
       abierta
       onCerrar={onCerrar}
-      titulo={nombreCompleto(item)}
+      titulo={
+        <span>
+          {nombreCompleto(item)}
+          <EtiquetaSucursal sucursal={item.sucursal} className="ml-2 align-middle" />
+        </span>
+      }
       pie={
         <Boton color="verde" grande className="w-full" onClick={guardar}>
           GUARDAR
@@ -198,6 +225,7 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
       <Contador valor={cantidad} onCambio={setCantidad} />
       <Etiqueta>¿En qué viene?</Etiqueta>
       <SelectorUnidad valor={unidad} onCambio={setUnidad} cantidad={cantidad} />
+      {esAgrupada(unidad) && normalizarUnidad(unidad) !== "docena" && <CampoContenido unidad={unidad} valor={upbTexto} onCambio={setUpbTexto} />}
       <Etiqueta>Producto</Etiqueta>
       <input className="campo" value={nombre} onChange={(e) => setNombre(e.target.value)} />
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -206,6 +234,8 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
       </div>
       <Etiqueta>Nota</Etiqueta>
       <input className="campo" value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observaciones" />
+      <Etiqueta>Sucursal</Etiqueta>
+      <SelectorSucursal valor={sucursal} onCambio={setSucursal} />
 
       <div className="mt-8 border-t border-gray-200 pt-5">
         {yaComprado && rol === "dueno" ? (
@@ -236,6 +266,19 @@ export function TextoCantidad({ item, className }: { item: Item; className?: str
   return (
     <span className={cx("font-extrabold", className)}>
       {numero(item.cantidad)} <span className="font-bold">{etiquetaUnidad(item.unidad, item.cantidad)}</span>
+      {item.unidades_por_bulto && esAgrupada(item.unidad) ? <span className="font-bold"> x{numero(item.unidades_por_bulto)}</span> : null}
     </span>
+  );
+}
+
+/** "¿De cuántas unidades es cada caja?" (opcional): permite convertir y comparar precios sin adivinar. */
+function CampoContenido({ unidad, valor, onCambio }: { unidad: string | null; valor: string; onCambio: (s: string) => void }) {
+  return (
+    <div className="mt-3 flex items-center gap-3">
+      <span className="text-base font-semibold text-gray-700">Unidades por {etiquetaUnidad(unidad, 1)} (si sabés):</span>
+      <div className="w-28">
+        <CampoNumero valor={valor} onCambio={onCambio} placeholder="Ej: 12" />
+      </div>
+    </div>
   );
 }

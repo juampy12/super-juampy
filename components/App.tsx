@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { iniciar, useApp } from "@/lib/cliente/store";
+import { configurarRetorno, useSucursal } from "@/lib/cliente/sucursal";
+import type { Item } from "@/lib/tipos";
 import { ModoComprador } from "./comprador/ModoComprador";
 import { ModoDueno } from "./ModoDueno";
+import { ElegirSucursal } from "./Sucursal";
 import { Avisos, Cargando } from "./ui";
 
 export default function App() {
@@ -15,6 +18,7 @@ export default function App() {
   const sinSesion = useApp((e) => e.sinSesion);
   const cargado = useApp((e) => e.cargado);
   const [verComoDueno, setVerComoDueno] = useState(false);
+  const vista = useSucursal();
 
   useEffect(() => {
     iniciar();
@@ -27,10 +31,28 @@ export default function App() {
   }
   if (!datos) return <Cargando texto="Abriendo la lista…" />;
 
+  // el comprador anda horas por los mayoristas; al dueño se le vuelve a preguntar si dejó la app un rato
+  configurarRetorno(datos.rol === "comprador" ? 180 : 20);
+  const comoDueno = datos.rol === "dueno" || verComoDueno;
+
+  // cada vez que se entra: ¿para qué sucursal? (el modo dueño necesita una sola)
+  if (!vista || (comoDueno && vista === "ambas")) {
+    return (
+      <>
+        <Avisos />
+        <ElegirSucursal rol={datos.rol} items={datos.items as Item[]} soloUna={comoDueno} />
+      </>
+    );
+  }
+
   return (
     <>
       <Avisos />
-      {datos.rol === "comprador" && !verComoDueno ? <ModoComprador onModoDueno={() => setVerComoDueno(true)} /> : <ModoDueno onVolver={datos.rol === "comprador" ? () => setVerComoDueno(false) : undefined} />}
+      {!comoDueno ? (
+        <ModoComprador vista={vista} onModoDueno={() => setVerComoDueno(true)} />
+      ) : (
+        <ModoDueno sucursal={vista === "ambas" ? "san_martin" : vista} onVolver={datos.rol === "comprador" ? () => setVerComoDueno(false) : undefined} />
+      )}
     </>
   );
 }

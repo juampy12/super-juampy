@@ -2,6 +2,7 @@ import { exigirRol, respuestaError } from "@/lib/server/auth";
 import { preciosEnRango, productosYProveedores, todasLasConsultas, todosLosPrecios } from "@/lib/server/datos";
 import { db } from "@/lib/server/supabase";
 import { armarCsv, fechaAR } from "@/lib/csv";
+import { nombreSucursal } from "@/lib/sucursales";
 import type { ResumenJornada } from "@/lib/tipos";
 
 function archivo(nombre: string, contenido: string) {
@@ -26,18 +27,19 @@ export async function GET(req: Request) {
       if (!j.data?.resumen) return Response.json({ error: "Jornada sin resumen" }, { status: 404 });
       const r = j.data.resumen as ResumenJornada;
       const filas: unknown[][] = r.productos.map((p) => [
-        p.nombre, p.proveedor, p.cantidad, p.unidad ?? "", p.precio_neto, p.importe_total,
+        p.nombre, p.sucursal === undefined ? "" : nombreSucursal(p.sucursal), p.proveedor, p.cantidad, p.unidad ?? "", p.precio_neto, p.importe_total,
         p.precio_anterior, p.variacion_pct, p.diferencia_comparable,
         p.tendencia === "sube" ? "Aumentó" : p.tendencia === "baja" ? "Bajó" : p.tendencia === "igual" ? "Igual" : "Primera compra",
       ]);
       filas.push([]);
-      filas.push(["TOTAL INVERTIDO", "", "", "", "", r.total]);
-      for (const p of r.por_proveedor) filas.push(["Total " + p.nombre, "", "", "", "", p.total]);
-      filas.push(["Diferencia vs. precios anteriores", "", "", "", "", r.diferencia_total]);
+      filas.push(["TOTAL INVERTIDO", "", "", "", "", "", r.total]);
+      for (const x of r.por_sucursal ?? []) filas.push(["Total sucursal " + nombreSucursal(x.sucursal), "", "", "", "", "", x.total]);
+      for (const p of r.por_proveedor) filas.push(["Total " + p.nombre, "", "", "", "", "", p.total]);
+      filas.push(["Diferencia vs. precios anteriores", "", "", "", "", "", r.diferencia_total]);
       const fecha = new Date(j.data.iniciada_at).toISOString().slice(0, 10);
       return archivo(
         `jornada-${fecha}.csv`,
-        armarCsv(["Producto", "Proveedor", "Cantidad", "Unidad", "Precio neto", "Importe", "Precio anterior", "Variación %", "Diferencia $", "Tendencia"], filas),
+        armarCsv(["Producto", "Sucursal", "Proveedor", "Cantidad", "Unidad", "Precio neto", "Importe", "Precio anterior", "Variación %", "Diferencia $", "Tendencia"], filas),
       );
     }
 
@@ -54,7 +56,7 @@ export async function GET(req: Request) {
       const p = prod.get(r.producto_id);
       const consulta = r.tipo === "consulta";
       return [
-        fechaAR(r.fecha), consulta ? "Precio consultado" : "Compra", p?.nombre ?? "", p?.marca ?? "", p?.presentacion ?? "", prov.get(r.proveedor_id) ?? "",
+        fechaAR(r.fecha), consulta ? "Precio consultado" : "Compra", consulta || r.sucursal === undefined ? "" : nombreSucursal(r.sucursal), p?.nombre ?? "", p?.marca ?? "", p?.presentacion ?? "", prov.get(r.proveedor_id) ?? "",
         consulta ? "" : r.cantidad, r.unidad ?? "", r.unidades_por_bulto, r.precio_unidad_compra, r.descuento_pct, r.precio_neto,
         r.costo_unitario, consulta ? "" : r.importe_total, r.anulado ? "ANULADO" : "",
       ];
@@ -62,7 +64,7 @@ export async function GET(req: Request) {
     return archivo(
       `historial-compras-${new Date().toISOString().slice(0, 10)}.csv`,
       armarCsv(
-        ["Fecha", "Tipo", "Producto", "Marca", "Presentación", "Proveedor", "Cantidad", "Unidad", "Unid. por bulto", "Precio lista", "Desc. %", "Precio neto", "Costo unitario", "Importe", "Estado"],
+        ["Fecha", "Tipo", "Sucursal", "Producto", "Marca", "Presentación", "Proveedor", "Cantidad", "Unidad", "Unid. por bulto", "Precio lista", "Desc. %", "Precio neto", "Costo unitario", "Importe", "Estado"],
         filas,
       ),
     );

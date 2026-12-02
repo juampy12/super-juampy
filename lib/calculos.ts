@@ -1,7 +1,7 @@
 // Lógica pura de negocio: normalización, cálculo de compras, variaciones y resúmenes.
 // Sin dependencias de React ni de Supabase, para poder testearla.
 
-import type { Item, Precio, Proveedor, ResumenJornada, ResumenProductoJornada } from "./tipos";
+import type { Item, Precio, Proveedor, RepartoSucursal, ResumenJornada, ResumenProductoJornada, Sucursal } from "./tipos";
 
 // ---------- Texto ----------
 
@@ -315,7 +315,7 @@ export function historialProducto(precios: Precio[], producto_id: string): Preci
 export function precioAnterior(
   precios: Precio[],
   producto_id: string,
-  actual?: { id?: string; fecha?: string } & RegistroComparable,
+  actual?: { id?: string; fecha?: string; grupo_id?: string | null } & RegistroComparable,
   opciones: { proveedor_id?: string; incluirConsultas?: boolean } = {},
 ): Precio | null {
   const hist = historialProducto(precios, producto_id).filter((p) => {
@@ -323,6 +323,8 @@ export function precioAnterior(
     if (opciones.proveedor_id && p.proveedor_id !== opciones.proveedor_id) return false;
     if (!actual) return true;
     if (actual.id && p.id === actual.id) return false;
+    // la otra parte de la misma compra repartida entre sucursales no es "la compra anterior"
+    if (actual.grupo_id && p.grupo_id === actual.grupo_id) return false;
     if (actual.fecha && p.fecha > actual.fecha) return false;
     return true;
   });
@@ -334,7 +336,7 @@ export function precioAnterior(
 export function variacionMismoProveedor(
   precios: Precio[],
   producto_id: string,
-  actual: { id?: string; fecha?: string; proveedor_id: string } & RegistroComparable,
+  actual: { id?: string; fecha?: string; grupo_id?: string | null; proveedor_id: string } & RegistroComparable,
 ): Variacion {
   return calcularVariacion(actual, precioAnterior(precios, producto_id, actual, { proveedor_id: actual.proveedor_id }));
 }
@@ -423,7 +425,9 @@ export function resumirJornada(args: {
   const provNombre = new Map(proveedores.map((p) => [p.id, p.nombre]));
   const deJornada = compras.filter((p) => p.jornada_id === jornada_id && !p.anulado).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
 
-  const porProv = new Map<string, { total: number; compras: number }>();
+  const porProv = new Map<string, { total: number; compras: Set<string> }>();
+  const porSuc = new Map<Sucursal | null, { total: number; compras: Set<string>; productos: RepartoSucursal["productos"] }>();
+  const gruposContados = new Set<string>();
   const productos: ResumenProductoJornada[] = [];
   let total = 0;
   let diferencia_total = 0;
@@ -431,10 +435,25 @@ export function resumirJornada(args: {
 
   for (const r of deJornada) {
     total += r.importe_total;
-    const acc = porProv.get(r.proveedor_id) ?? { total: 0, compras: 0 };
+    const compra = r.grupo_id ?? r.id; // una compra repartida cuenta una sola vez
+    const acc = porProv.get(r.proveedor_id) ?? { total: 0, compras: new Set<string>() };
     acc.total += r.importe_total;
-    acc.compras += 1;
+    acc.compras.add(compra);
     porProv.set(r.proveedor_id, acc);
+    const suc = r.sucursal ?? null;
+    const accS = porSuc.get(suc) ?? { total: 0, compras: new Set<string>(), productos: [] };
+    accS.total += r.importe_total;
+    accS.compras.add(compra);
+    accS.productos.push({
+      nombre: nombres.get(r.producto_id) ?? "Producto",
+      cantidad: r.cantidad,
+      unidad: r.unidad,
+      unidades_por_bulto: r.unidades_por_bulto,
+      proveedor: provNombre.get(r.proveedor_id) ?? "Proveedor",
+    });
+    porSuc.set(suc, accS);
+    const primeraParte = !gruposContados.has(compra);
+    gruposContados.add(compra);
 
     const v = variacionMismoProveedor(compras, r.producto_id, r);
     let difComparable: number | null = null;
@@ -442,7 +461,7 @@ export function resumirJornada(args: {
       difComparable = redondear((v.valor_actual - v.valor_anterior) * cantidadComparable(r, v.base), 2);
       diferencia_total += difComparable;
     }
-    cont[v.tendencia] += 1;
+    if (primeraParte) cont[v.tendencia] += 1;
 
     // mejor precio en OTRO proveedor conocido hasta ese momento
     const otros = compararProveedores(todos.filter((p) => p.proveedor_id !== r.proveedor_id), r.producto_id, r, r.fecha).filter((f) => f.valor != null);
@@ -472,6 +491,7 @@ export function resumirJornada(args: {
       diferencia_comparable: difComparable,
       tendencia: v.tendencia,
       no_comparable: !!v.no_comparable,
+      sucursal: r.sucursal ?? null,
       mejor_otro,
     });
   }
@@ -482,7 +502,7 @@ export function resumirJornada(args: {
     fecha,
     total: redondear(total, 2),
     por_proveedor: [...porProv.entries()]
-      .map(([proveedor_id, v]) => ({ proveedor_id, nombre: provNombre.get(proveedor_id) ?? "Proveedor", total: redondear(v.total, 2), compras: v.compras }))
+      .map(([proveedor_id, v]) => ({ proveedor_id, nombre: provNombre.get(proveedor_id) ?? "Proveedor", total: redondear(v.total, 2), compras: v.compras.size }))
       .sort((a, b) => b.total - a.total),
     productos,
     aumentaron: cont.sube,
@@ -490,9 +510,16 @@ export function resumirJornada(args: {
     iguales: cont.igual,
     nuevos: cont.nuevo,
     diferencia_total: redondear(diferencia_total, 2),
+    por_sucursal: ordenSucursales([...porSuc.entries()]).map(([sucursal, v]) => ({ sucursal, total: redondear(v.total, 2), compras: v.compras.size })),
+    reparto: ordenSucursales([...porSuc.entries()]).map(([sucursal, v]) => ({ sucursal, total: redondear(v.total, 2), productos: v.productos })),
     pendientes: items.filter((i) => i.estado === "pendiente" || i.estado === "parcial").map(nombreItem),
     sin_stock: items.filter((i) => i.estado === "sin_stock").map(nombreItem),
   };
+}
+
+const ORDEN_SUC: (Sucursal | null)[] = ["san_martin", "alberdi", null];
+function ordenSucursales<T>(xs: [Sucursal | null, T][]): [Sucursal | null, T][] {
+  return xs.sort((a, b) => ORDEN_SUC.indexOf(a[0]) - ORDEN_SUC.indexOf(b[0]));
 }
 
 export function nombreCompleto(p: { nombre: string; marca?: string | null; presentacion?: string | null }): string {

@@ -17,17 +17,25 @@ import {
   uuid,
   variacionMismoProveedor,
 } from "@/lib/calculos";
-import { avisar, encolar, useApp } from "@/lib/cliente/store";
+import { avisar, encolar, encolarVarias, useApp } from "@/lib/cliente/store";
 import { setProveedorActivo, useProveedorActivo } from "@/lib/cliente/proveedorActivo";
-import { cantidadParaLista, textoCantidad } from "@/lib/lista";
+import { partesDeCompra, textoCantidad } from "@/lib/lista";
+import { falta, nombreSucursal } from "@/lib/sucursales";
 import type { Item, Precio } from "@/lib/tipos";
+import { EtiquetaSucursal } from "../Sucursal";
 import { Boton, CampoNumero, Contador, Etiqueta, Hoja, IndicadorVariacion, SelectorUnidad, cx, fechaCorta } from "../ui";
 import { SIN_PRECIOS, SIN_PRODUCTOS, SIN_PROVEEDORES, textoPrecioRegistro, useNombresProveedor } from "./comun";
 import { ElegirProveedor } from "./ElegirProveedor";
 
 type Modo = "compra" | "consulta";
 
-export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { item: Item; onCerrar: () => void; modoInicial?: Modo }) {
+/**
+ * `items` con más de un renglón = compra en conjunto: el mismo producto para las dos sucursales.
+ * Se carga el precio UNA vez y la cantidad de cada sucursal; se guarda una compra por sucursal (mismo grupo).
+ */
+export function RegistrarCompra({ items, onCerrar, modoInicial = "compra" }: { items: Item[]; onCerrar: () => void; modoInicial?: Modo }) {
+  const item = items[0];
+  const conjunta = items.length > 1;
   const precios = useApp((e) => e.datos?.precios ?? SIN_PRECIOS);
   const consultas = useApp((e) => e.datos?.consultas ?? SIN_PRECIOS);
   const proveedores = useApp((e) => e.datos?.proveedores ?? SIN_PROVEEDORES);
@@ -54,13 +62,16 @@ export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { it
     const u = contenidoSugerido(unidad);
     return u ? String(u) : "";
   });
-  const [cantidad, setCantidad] = useState(item.cantidad > item.cantidad_comprada ? item.cantidad - item.cantidad_comprada : 1);
+  // cantidad comprada para cada renglón (en la unidad de la compra); arranca con lo que falta
+  const [cantidades, setCantidades] = useState<number[]>(() => items.map((i) => (falta(i) > 0 ? falta(i) : conjunta ? 0 : 1)));
+  const cantidad = cantidades.reduce((s, c) => s + c, 0);
+  const setCantidad = (n: number) => setCantidades([n]);
   const [precioTexto, setPrecioTexto] = useState("");
   const [descTexto, setDescTexto] = useState("");
   const [verUnidad, setVerUnidad] = useState(false);
   const [verDescuento, setVerDescuento] = useState(false);
   // para compras en otra unidad sin equivalencia: el comprador dice cuánto cubre de la lista
-  const [cubreTexto, setCubreTexto] = useState("");
+  const [cubreTextos, setCubreTextos] = useState<string[]>(() => items.map(() => ""));
   const [noDescontar, setNoDescontar] = useState(false);
 
   const precio = parseNumeroAR(precioTexto);
@@ -92,16 +103,27 @@ export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { it
       ? deEsteProveedor
       : (precios.find((p) => p.producto_id === productoId && !p.anulado && mismaPresentacion(p)) ?? null);
 
-  // cuánto descuenta de la lista
-  const conversion = modo === "compra" ? cantidadParaLista({ item, producto, cantidad, unidad, unidades_por_bulto: upb }) : null;
-  const unidadesDistintas = normalizarUnidad(item.unidad) !== null && normalizarUnidad(item.unidad) !== normalizarUnidad(unidad);
-  const cubre = parseNumeroAR(cubreTexto);
-  const cantidadLista: number | null | undefined =
-    modo !== "compra" ? null : noDescontar ? null : conversion != null ? conversion : cubre != null && cubre >= 0 ? cubre : undefined;
+  // cuánto descuenta de cada renglón de la lista
+  const partes = partesDeCompra({
+    partes: items.map((it, k) => ({ item: it, cantidad: cantidades[k] ?? 0, cubre: parseNumeroAR(cubreTextos[k] ?? "") })),
+    producto,
+    unidad,
+    unidades_por_bulto: upb,
+    noDescontar,
+  });
+  const unidadesDistintas = items.some((it) => {
+    const ui = normalizarUnidad(it.unidad);
+    return ui !== null && (ui !== normalizarUnidad(unidad) || (it.unidades_por_bulto != null && upb != null && it.unidades_por_bulto !== upb));
+  });
+  const sinEquivalencia = items.filter((it) => {
+    const p = partes.find((x) => x.item_id === it.id);
+    return p && partesDeCompra({ partes: [{ item: it, cantidad: p.cantidad }], producto, unidad, unidades_por_bulto: upb })[0]?.cantidad_lista === undefined;
+  });
+  const faltaRespuesta = modo === "compra" && partes.some((p) => p.cantidad_lista === undefined);
 
   const provNombre = proveedorId ? nombresProv.get(proveedorId) : nuevoProvNombre;
   const provValido = !!proveedorId || !!nuevoProvNombre?.trim();
-  const puedeGuardar = provValido && precio != null && precio >= 0 && (modo === "consulta" || (cantidad > 0 && cantidadLista !== undefined));
+  const puedeGuardar = provValido && precio != null && precio >= 0 && (modo === "consulta" || (partes.length > 0 && !faltaRespuesta));
 
   function guardar() {
     if (!puedeGuardar || precio == null) return;
@@ -134,8 +156,19 @@ export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { it
       fecha: new Date().toISOString(),
     };
     if (modo === "compra") {
-      encolar({ tipo: "precio.registrar", datos: { ...comunes, cantidad, cantidad_lista: cantidadLista ?? null } });
-      avisar(`Compra guardada: ${pesos(calc?.importe_total)}`, "ok");
+      const grupo_id = partes.length > 1 ? uuid() : null;
+      encolarVarias(
+        partes.map((p) => ({
+          tipo: "precio.registrar" as const,
+          datos: { ...comunes, id: uuid(), item_id: p.item_id, cantidad: p.cantidad, cantidad_lista: p.cantidad_lista ?? null, grupo_id },
+        })),
+      );
+      avisar(
+        partes.length > 1
+          ? `Compra guardada: ${pesos(calc?.importe_total)} (${partes.map((p) => `${numero(p.cantidad)} ${nombreSucursal(items.find((i) => i.id === p.item_id)?.sucursal, true)}`).join(" · ")})`
+          : `Compra guardada: ${pesos(calc?.importe_total)}`,
+        "ok",
+      );
     } else {
       encolar({ tipo: "consulta.registrar", datos: { ...comunes, notas: null } });
       avisar("Precio consultado guardado (no suma gastos)", "ok");
@@ -154,10 +187,13 @@ export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { it
       titulo={
         <span>
           {nombreCompleto(item)}
-          <span className="block text-base font-semibold text-gray-600">
-            Pedido: {textoCantidad(item.cantidad, item.unidad)}
-            {item.cantidad_comprada > 0 && ` · ya ${textoCantidad(item.cantidad_comprada, item.unidad)}`}
-          </span>
+          {items.map((it) => (
+            <span key={it.id} className="block text-base font-semibold text-gray-600">
+              {(conjunta || it.sucursal) && <EtiquetaSucursal sucursal={it.sucursal} className="mr-1" />}
+              Pedido: {textoCantidad(it.cantidad, it.unidad, it.unidades_por_bulto)}
+              {it.cantidad_comprada > 0 && ` · ya ${textoCantidad(it.cantidad_comprada, it.unidad)}`}
+            </span>
+          ))}
         </span>
       }
       pie={
@@ -244,24 +280,55 @@ export function RegistrarCompra({ item, onCerrar, modoInicial = "compra" }: { it
       {/* Cantidad (solo compras) */}
       {modo === "compra" && (
         <>
-          <Etiqueta>¿Cuántas {etiquetaUnidad(unidad, 2) || "unidades"} compraste?</Etiqueta>
-          <Contador valor={cantidad} onCambio={setCantidad} />
+          <Etiqueta>¿Cuántas {etiquetaUnidad(unidad, 2) || "unidades"} compraste{conjunta ? " para cada sucursal" : ""}?</Etiqueta>
+          {conjunta ? (
+            <div className="flex flex-col gap-3">
+              {items.map((it, k) => (
+                <div key={it.id} className="rounded-2xl border-2 border-gray-200 bg-white p-2">
+                  <div className="mb-1 flex items-center gap-2 text-base font-bold">
+                    <EtiquetaSucursal sucursal={it.sucursal} /> {nombreSucursal(it.sucursal)}
+                    <span className="font-normal text-gray-500">· faltan {textoCantidad(falta(it), it.unidad)}</span>
+                  </div>
+                  <Contador valor={cantidades[k] ?? 0} min={0} onCambio={(n) => setCantidades((cs) => cs.map((c, j) => (j === k ? n : c)))} />
+                </div>
+              ))}
+              <p className="px-1 text-lg font-semibold">
+                En total: {textoCantidad(cantidad, unidad)}
+              </p>
+            </div>
+          ) : (
+            <Contador valor={cantidad} onCambio={setCantidad} />
+          )}
           {unidadesDistintas && (
-            <div className={cx("mt-3 rounded-2xl border-2 p-3", conversion != null ? "border-green-200 bg-green-50" : "border-amber-300 bg-amber-50")}>
-              {conversion != null ? (
-                <p className="text-base font-semibold text-green-900">
-                  Equivale a {textoCantidad(conversion, item.unidad)} de la lista ({textoCantidad(cantidad, unidad)}).
-                </p>
-              ) : (
+            <div className={cx("mt-3 rounded-2xl border-2 p-3", !faltaRespuesta ? "border-green-200 bg-green-50" : "border-amber-300 bg-amber-50")}>
+              {partes
+                .filter((p) => p.cantidad_lista != null && !sinEquivalencia.some((x) => x.id === p.item_id))
+                .map((p) => {
+                  const it = items.find((i) => i.id === p.item_id) as Item;
+                  return (
+                    <p key={p.item_id} className="text-base font-semibold text-green-900">
+                      {conjunta && `${nombreSucursal(it.sucursal, true)}: `}Equivale a {textoCantidad(p.cantidad_lista as number, it.unidad)} de la lista ({textoCantidad(p.cantidad, unidad)}).
+                    </p>
+                  );
+                })}
+              {sinEquivalencia.length > 0 && (
                 <>
-                  <p className="text-base font-semibold text-amber-900">
-                    La lista pide {etiquetaUnidad(item.unidad)} y compraste {etiquetaUnidad(unidad)}. ¿Cuántas {etiquetaUnidad(item.unidad)} de la lista cubre esta compra?
-                  </p>
-                  {!noDescontar && (
-                    <div className="mt-2 w-40">
-                      <CampoNumero valor={cubreTexto} onCambio={setCubreTexto} placeholder="Ej: 2" />
-                    </div>
-                  )}
+                  {!noDescontar &&
+                    sinEquivalencia.map((it) => {
+                      const k = items.indexOf(it);
+                      return (
+                        <div key={it.id} className="mt-1">
+                          <p className="text-base font-semibold text-amber-900">
+                            {conjunta && `${nombreSucursal(it.sucursal, true)}: `}la lista pide {etiquetaUnidad(it.unidad)}
+                            {it.unidades_por_bulto ? ` x${numero(it.unidades_por_bulto)}` : ""} y compraste {etiquetaUnidad(unidad)}
+                            {upb ? ` x${numero(upb)}` : ""}. ¿Cuántas {etiquetaUnidad(it.unidad)} de la lista cubre?
+                          </p>
+                          <div className="mt-2 w-40">
+                            <CampoNumero valor={cubreTextos[k] ?? ""} onCambio={(t) => setCubreTextos((xs) => xs.map((x, j) => (j === k ? t : x)))} placeholder="Ej: 2" />
+                          </div>
+                        </div>
+                      );
+                    })}
                   <label className="mt-2 flex items-center gap-2 text-base">
                     <input type="checkbox" className="h-6 w-6" checked={noDescontar} onChange={(e) => setNoDescontar(e.target.checked)} />
                     No descontar de la lista

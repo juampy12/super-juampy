@@ -266,15 +266,15 @@ export function ErroresPendientes() {
   );
 }
 
-export function BotonWhatsApp({ items, className }: { items: Item[]; className?: string }) {
+export function BotonWhatsApp({ items, texto, etiqueta = "Compartir por WhatsApp", className }: { items?: Item[]; texto?: string; etiqueta?: string; className?: string }) {
   return (
     <a
-      href={`https://wa.me/?text=${encodeURIComponent(textoParaWhatsApp(items))}`}
+      href={`https://wa.me/?text=${encodeURIComponent(texto ?? textoParaWhatsApp(items ?? []))}`}
       target="_blank"
       rel="noopener noreferrer"
       className={cx("inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-green-600 bg-white px-4 py-3 text-lg font-bold text-green-700 active:bg-green-50", className)}
     >
-      <span aria-hidden>💬</span> Compartir por WhatsApp
+      <span aria-hidden>💬</span> {etiqueta}
     </a>
   );
 }

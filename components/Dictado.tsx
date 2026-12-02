@@ -5,7 +5,8 @@ import { iniciarGrabacion, MAX_SEGUNDOS, puedeGrabar, type Grabador } from "@/li
 import { borrarPendiente, guardarPendiente, leerPendiente, type DictadoPendiente } from "@/lib/cliente/pendiente";
 import { avisar, encolarVarias, leer, useApp } from "@/lib/cliente/store";
 import type { Interpretacion } from "@/lib/dictado";
-import type { Item } from "@/lib/tipos";
+import { itemsParaSumar, nombreSucursal } from "@/lib/sucursales";
+import type { Item, Sucursal } from "@/lib/tipos";
 import { Boton, Contador, cx } from "./ui";
 
 type Fase = "inicio" | "pendiente" | "grabando" | "procesando" | "revisar" | "escribir" | "error";
@@ -16,7 +17,7 @@ const SIN_ITEMS: Item[] = [];
  * Dictado en un toque: al abrirse empieza a escuchar (si el celular lo permite).
  * La grabación o el texto quedan guardados en el celular hasta confirmar, así no se pierden si algo falla.
  */
-export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCerrar: () => void; titulo?: string }) {
+export function Dictado({ sucursal, onCerrar, titulo = "Dictar lista" }: { sucursal: Sucursal; onCerrar: () => void; titulo?: string }) {
   const [fase, setFase] = useState<Fase>("inicio");
   const [segundos, setSegundos] = useState(0);
   const [nivel, setNivel] = useState(0);
@@ -28,7 +29,10 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
   const grab = useRef<Grabador | null>(null);
   const reloj = useRef<ReturnType<typeof setInterval> | null>(null);
   const ultimo = useRef<DictadoPendiente | null>(null);
-  const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  const todos = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  // el dictado solo ve y toca la lista de ESTA sucursal
+  const items = itemsParaSumar(todos, sucursal);
+  const deSucursal = () => itemsParaSumar(leer().datos?.items ?? [], sucursal);
 
   useEffect(() => {
     let vivo = true;
@@ -110,7 +114,7 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
     const fd = new FormData();
     if (p.audio) fd.append("audio", p.audio, p.audio.type === "audio/wav" ? "dictado.wav" : "dictado");
     if (p.texto) fd.append("texto", p.texto);
-    const lista = (leer().datos?.items ?? []).map(({ id, nombre, marca, presentacion, unidad, cantidad, observaciones }) => ({ id, nombre, marca, presentacion, unidad, cantidad, observaciones }));
+    const lista = deSucursal().map(({ id, nombre, marca, presentacion, unidad, cantidad, observaciones, unidades_por_bulto }) => ({ id, nombre, marca, presentacion, unidad, cantidad, observaciones, unidades_por_bulto }));
     fd.append("lista", JSON.stringify(lista));
     try {
       const r = await fetch("/api/dictado", { method: "POST", body: fd, credentials: "same-origin" });
@@ -118,7 +122,7 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
       if (!r.ok) throw new Error(j.error || "No se pudo interpretar");
       const res = j as Interpretacion;
       setResultado(res);
-      setAcciones(prepararAcciones(res.acciones, leer().datos?.items ?? []));
+      setAcciones(prepararAcciones(res.acciones, deSucursal()));
       setFase("revisar");
     } catch (e) {
       await guardarPendiente(p);
@@ -131,7 +135,7 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
     const d = leer().datos;
     if (!d) return;
     const listas = acciones.filter((a) => a._resuelta && !a._conflicto);
-    const ops = aOperaciones(listas, d.items, d.productos, d.rol);
+    const ops = aOperaciones(listas, itemsParaSumar(d.items, sucursal), d.productos, d.rol, sucursal);
     if (ops.length) {
       encolarVarias(ops);
       avisar(`Listo: ${ops.length} ${ops.length === 1 ? "cambio guardado" : "cambios guardados"}`, "ok");
@@ -154,7 +158,10 @@ export function Dictado({ onCerrar, titulo = "Dictar lista de compras" }: { onCe
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-white">
       <div className="seguro-arriba flex items-center gap-3 bg-rojo px-4 py-3 text-white">
-        <div className="flex-1 text-xl font-bold">{titulo}</div>
+        <div className="flex-1 text-xl font-bold leading-tight">
+          {titulo}
+          <span className="block text-base font-semibold opacity-90">Para {nombreSucursal(sucursal)}</span>
+        </div>
         <button onClick={onCerrar} className="rounded-full bg-white/20 px-4 py-2 text-lg font-bold">
           Cerrar ✕
         </button>

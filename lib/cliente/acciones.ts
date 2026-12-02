@@ -2,7 +2,7 @@
 import { etiquetaUnidad, nombreCompleto, normalizarUnidad, uuid } from "../calculos";
 import type { Accion, OpcionDuda } from "../dictado";
 import { mismaUnidad, renglonCompatible, renglonesOtraUnidad, textoCantidad } from "../lista";
-import type { Item, Producto, Rol } from "../tipos";
+import type { Item, Producto, Rol, Sucursal } from "../tipos";
 import type { NuevaOp } from "./store";
 
 export interface AccionRevisada extends Accion {
@@ -66,7 +66,7 @@ export function describir(a: Accion, items: Item[]): { icono: string; texto: str
   const cant = (c: number | null, u: string | null) => (c == null ? "" : textoCantidad(c, u));
   switch (a.tipo) {
     case "agregar": {
-      const pedido = { producto_id: a.producto_catalogo_id, nombre: a.nombre ?? "", marca: a.marca, presentacion: a.presentacion, unidad: a.unidad };
+      const pedido = { producto_id: a.producto_catalogo_id, nombre: a.nombre ?? "", marca: a.marca, presentacion: a.presentacion, unidad: a.unidad, unidades_por_bulto: a.unidades_por_bulto };
       const igual = a.nombre ? renglonCompatible(items, pedido) : undefined;
       const otras = a.nombre && !igual ? renglonesOtraUnidad(items, pedido) : [];
       const det = igual
@@ -76,7 +76,7 @@ export function describir(a: Accion, items: Item[]): { icono: string; texto: str
           : undefined;
       return {
         icono: "➕",
-        texto: `${cant(a.cantidad, a.unidad)} ${nombreCompleto({ nombre: a.nombre ?? "?", marca: a.marca, presentacion: a.presentacion })}`.trim(),
+        texto: `${a.cantidad == null ? "" : textoCantidad(a.cantidad, a.unidad, a.unidades_por_bulto)} ${nombreCompleto({ nombre: a.nombre ?? "?", marca: a.marca, presentacion: a.presentacion })}`.trim(),
         detalle: [det, a.observaciones].filter(Boolean).join(" · ") || undefined,
       };
     }
@@ -97,6 +97,7 @@ export function describir(a: Accion, items: Item[]): { icono: string; texto: str
         a.marca && `marca ${a.marca}`,
         a.presentacion && `presentación ${a.presentacion}`,
         a.observaciones && `nota: ${a.observaciones}`,
+        a.unidades_por_bulto && `de ${a.unidades_por_bulto} unidades`,
         a.nombre && it && a.nombre !== it.nombre && `nombre ${a.nombre}`,
         a.unidad && a.cantidad && it && !mismaUnidad(it, a.unidad) && `pasa a ${cant(a.cantidad, a.unidad)}`,
       ].filter(Boolean);
@@ -105,7 +106,11 @@ export function describir(a: Accion, items: Item[]): { icono: string; texto: str
   }
 }
 
-export function aOperaciones(acciones: (AccionRevisada | Accion)[], items: Item[], productos: Producto[], rol: Rol): NuevaOp[] {
+/**
+ * Convierte las acciones confirmadas en cambios de la lista.
+ * `items` tiene que ser SOLO la lista de la sucursal para la que se dicta; lo nuevo se anota para `sucursal`.
+ */
+export function aOperaciones(acciones: (AccionRevisada | Accion)[], items: Item[], productos: Producto[], rol: Rol, sucursal: Sucursal | null = null): NuevaOp[] {
   const ops: NuevaOp[] = [];
   // copia para que dos "agregar" del mismo producto y unidad se sumen entre sí
   const lista = items.map((i) => ({ ...i }));
@@ -117,7 +122,10 @@ export function aOperaciones(acciones: (AccionRevisada | Accion)[], items: Item[
       case "agregar": {
         if (!a.nombre || a.cantidad == null) break;
         const unidad = normalizarUnidad(a.unidad);
-        const igual = renglonCompatible(lista, { producto_id: a.producto_catalogo_id, nombre: a.nombre, marca: a.marca, presentacion: a.presentacion, unidad });
+        const upb = a.unidades_por_bulto ?? null;
+        // solo se suma a renglones de la MISMA sucursal (los viejos sin sucursal no se tocan)
+        const candidatos = sucursal ? lista.filter((i) => i.sucursal === sucursal) : lista;
+        const igual = renglonCompatible(candidatos, { producto_id: a.producto_catalogo_id, nombre: a.nombre, marca: a.marca, presentacion: a.presentacion, unidad, unidades_por_bulto: upb });
         if (igual) {
           ops.push({ tipo: "item.sumar", datos: { id: igual.id, delta: a.cantidad, unidad: igual.unidad } });
           igual.cantidad += a.cantidad;
@@ -135,6 +143,8 @@ export function aOperaciones(acciones: (AccionRevisada | Accion)[], items: Item[
           observaciones: a.observaciones,
           agregado_por: rol,
           orden: orden++,
+          sucursal,
+          unidades_por_bulto: upb,
         };
         ops.push({ tipo: "item.upsert", datos });
         lista.push({ ...datos, cantidad_comprada: 0, estado: "pendiente", created_at: "", updated_at: "" } as Item);
@@ -163,6 +173,7 @@ export function aOperaciones(acciones: (AccionRevisada | Accion)[], items: Item[
         if (a.marca) d.marca = a.marca;
         if (a.presentacion) d.presentacion = a.presentacion;
         if (a.observaciones) d.observaciones = a.observaciones;
+        if (a.unidades_por_bulto && a.unidades_por_bulto !== it.unidades_por_bulto) d.unidades_por_bulto = a.unidades_por_bulto;
         if (a.nombre && a.nombre !== it.nombre) d.nombre = a.nombre;
         // la unidad solo cambia si viene con su cantidad en la misma frase ("poneme 3 bultos en vez de cajas")
         if (a.unidad && a.cantidad && !mismaUnidad(it, a.unidad)) {

@@ -21,7 +21,7 @@ const PROD = "11111111-1111-4111-8111-111111111111";
 function item(p: Partial<Item>): Item {
   return {
     id: "item-" + Math.random(), producto_id: PROD, nombre: "Coca-Cola", marca: "Coca-Cola", presentacion: "2 L", unidad: "caja",
-    cantidad: 5, cantidad_comprada: 0, observaciones: null, estado: "pendiente", agregado_por: "dueno", orden: 1, created_at: "", updated_at: "", ...p,
+    cantidad: 5, cantidad_comprada: 0, observaciones: null, estado: "pendiente", agregado_por: "dueno", orden: 1, sucursal: null, unidades_por_bulto: null, created_at: "", updated_at: "", ...p,
   };
 }
 
@@ -40,7 +40,7 @@ function estadoBase(items: Item[] = []): Estado {
 
 const accion = (a: Partial<Accion>): Accion => ({
   tipo: "agregar", item_id: null, producto_catalogo_id: null, nombre: null, marca: null, presentacion: null, unidad: null, cantidad: null,
-  observaciones: null, duda: null, opciones: [], ...a,
+  observaciones: null, duda: null, opciones: [], unidades_por_bulto: null, ...a,
 });
 
 describe("clases de unidad", () => {

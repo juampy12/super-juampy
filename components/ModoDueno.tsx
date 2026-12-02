@@ -3,18 +3,21 @@
 import { useState } from "react";
 import { nombreCompleto } from "@/lib/calculos";
 import { encolar, useApp } from "@/lib/cliente/store";
-import type { Item } from "@/lib/tipos";
+import { itemsDeSucursal, NOMBRE_SUCURSAL } from "@/lib/sucursales";
+import type { Item, Sucursal } from "@/lib/tipos";
 import { Dictado, Microfono } from "./Dictado";
 import { AgregarManual, EditarItem, TextoCantidad } from "./Productos";
+import { ChipSucursal, EtiquetaSucursal } from "./Sucursal";
 import { BotonWhatsApp, ErroresPendientes, EstadoSync, Vacio, cx } from "./ui";
 
 const SIN_ITEMS: Item[] = [];
 
-export function ModoDueno({ onVolver }: { onVolver?: () => void }) {
+export function ModoDueno({ sucursal, onVolver }: { sucursal: Sucursal; onVolver?: () => void }) {
   const [vista, setVista] = useState<"inicio" | "lista">("inicio");
   const [dictando, setDictando] = useState(false);
   const [manual, setManual] = useState(false);
-  const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  const todos = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  const items = itemsDeSucursal(todos, sucursal);
   const pendientes = items.filter((i) => i.estado !== "comprado").length;
 
   return (
@@ -36,6 +39,7 @@ export function ModoDueno({ onVolver }: { onVolver?: () => void }) {
           </button>
         )}
       </header>
+      <ChipSucursal vista={sucursal} className="mx-4 mt-3" />
       <ErroresPendientes />
 
       {vista === "inicio" ? (
@@ -63,24 +67,28 @@ export function ModoDueno({ onVolver }: { onVolver?: () => void }) {
           </button>
         </main>
       ) : (
-        <ListaDueno onDictar={() => setDictando(true)} onAgregar={() => setManual(true)} />
+        <ListaDueno sucursal={sucursal} onDictar={() => setDictando(true)} onAgregar={() => setManual(true)} />
       )}
 
-      {dictando && <Dictado onCerrar={() => setDictando(false)} />}
-      {manual && <AgregarManual onCerrar={() => setManual(false)} />}
+      {dictando && <Dictado sucursal={sucursal} onCerrar={() => setDictando(false)} />}
+      {manual && <AgregarManual sucursal={sucursal} onCerrar={() => setManual(false)} />}
     </div>
   );
 }
 
-function ListaDueno({ onDictar, onAgregar }: { onDictar: () => void; onAgregar: () => void }) {
-  const items = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+function ListaDueno({ sucursal, onDictar, onAgregar }: { sucursal: Sucursal; onDictar: () => void; onAgregar: () => void }) {
+  const todos = useApp((e) => e.datos?.items ?? SIN_ITEMS);
+  const items = itemsDeSucursal(todos, sucursal);
   const [editando, setEditando] = useState<Item | null>(null);
   const ordenados = [...items].sort((a, b) => Number(a.estado === "comprado") - Number(b.estado === "comprado") || a.orden - b.orden);
 
   return (
     <>
       <main className="flex-1 p-4 pb-40">
-        <h1 className="mb-3 text-3xl font-extrabold">Lista de compras</h1>
+        <h1 className="mb-3 text-3xl font-extrabold leading-tight">
+          Lista de compras
+          <span className="block text-xl font-bold text-gray-600">{NOMBRE_SUCURSAL[sucursal]}</span>
+        </h1>
         {items.length > 0 && <BotonWhatsApp items={items} className="mb-4 w-full" />}
         {ordenados.length === 0 ? (
           <Vacio>La lista está vacía. Tocá «Dictar» para empezar.</Vacio>
@@ -90,6 +98,7 @@ function ListaDueno({ onDictar, onAgregar }: { onDictar: () => void; onAgregar: 
               <li key={i.id} className={cx("flex items-center gap-3 rounded-2xl border-2 bg-white p-3 shadow-sm", i.estado === "comprado" ? "border-green-300 opacity-70" : "border-gray-200")}>
                 <button onClick={() => setEditando(i)} className="flex-1 text-left">
                   <TextoCantidad item={i} className="block text-2xl text-rojo" />
+                  {!i.sucursal && <EtiquetaSucursal sucursal={null} className="mb-1 inline-block" />}
                   <span className="block text-xl font-semibold leading-tight">{nombreCompleto(i)}</span>
                   {i.observaciones && <span className="block text-base text-gray-600">{i.observaciones}</span>}
                   {i.estado === "comprado" && <span className="mt-1 inline-block rounded-lg bg-green-100 px-2 py-0.5 text-base font-bold text-green-800">✓ Comprado</span>}

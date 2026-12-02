@@ -2,6 +2,8 @@
 
 export type Rol = "dueno" | "comprador";
 
+export type Sucursal = "san_martin" | "alberdi";
+
 export type EstadoItem = "pendiente" | "parcial" | "comprado" | "sin_stock";
 
 export interface Producto {
@@ -36,6 +38,10 @@ export interface Item {
   estado: EstadoItem;
   agregado_por: Rol | null;
   orden: number;
+  /** Para qué sucursal es (null = renglones viejos, sin asignar). */
+  sucursal: Sucursal | null;
+  /** Unidades que trae cada caja/bulto/fardo pedido ("2 cajas de 12"). null = no se dijo. */
+  unidades_por_bulto: number | null;
   created_at: string;
   updated_at: string;
   /** Solo en cliente: cambios sin sincronizar */
@@ -63,6 +69,10 @@ export interface Precio {
   /** "consulta" = precio preguntado sin comprar: no suma gastos ni toca la lista. */
   tipo?: "compra" | "consulta";
   notas?: string | null;
+  /** Sucursal a la que va esta compra (la del renglón de la lista). */
+  sucursal?: Sucursal | null;
+  /** Misma compra repartida entre las dos sucursales: todas sus partes comparten grupo. */
+  grupo_id?: string | null;
 }
 
 export interface Jornada {
@@ -87,6 +97,8 @@ export interface ResumenProductoJornada {
   tendencia: "sube" | "baja" | "igual" | "nuevo";
   /** Había compra anterior en ese mayorista pero no se puede comparar (contenido desconocido u otra presentación). */
   no_comparable?: boolean;
+  /** Sucursal a la que va (null = sin asignar). */
+  sucursal?: Sucursal | null;
   /** Mejor precio conocido en OTRO proveedor (pagado o consultado), si es comparable. */
   mejor_otro?: { proveedor: string; valor: number; fecha: string; tipo: "compra" | "consulta"; diferencia_pct: number | null } | null;
 }
@@ -103,6 +115,16 @@ export interface ResumenJornada {
   diferencia_total: number;
   pendientes: string[];
   sin_stock: string[];
+  /** Gasto por sucursal (resúmenes viejos no lo tienen). */
+  por_sucursal?: { sucursal: Sucursal | null; total: number; compras: number }[];
+  /** Qué mercadería va a cada sucursal. */
+  reparto?: RepartoSucursal[];
+}
+
+export interface RepartoSucursal {
+  sucursal: Sucursal | null;
+  total: number;
+  productos: { nombre: string; cantidad: number; unidad: string | null; unidades_por_bulto: number | null; proveedor: string }[];
 }
 
 export interface Estado {
@@ -145,6 +167,8 @@ export type Op =
         fecha: string;
         /** Cantidad que se descuenta del renglón de la lista, en SU unidad. null = no descontar. */
         cantidad_lista: number | null;
+        /** Compra repartida entre sucursales: las partes comparten grupo. */
+        grupo_id?: string | null;
       };
     }
   | { id: string; ts: number; tipo: "precio.anular"; datos: { id: string } }

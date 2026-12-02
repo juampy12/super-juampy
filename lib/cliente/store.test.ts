@@ -12,7 +12,7 @@ vi.stubGlobal("localStorage", {
 
 const base: Estado = {
   rol: "comprador",
-  items: [{ id: "c1", producto_id: null, nombre: "Coca", marca: null, presentacion: null, unidad: "caja", cantidad: 10, cantidad_comprada: 0, observaciones: null, estado: "pendiente", agregado_por: "dueno", orden: 1, created_at: "", updated_at: "" }],
+  items: [{ id: "c1", producto_id: null, nombre: "Coca", marca: null, presentacion: null, unidad: "caja", cantidad: 10, cantidad_comprada: 0, observaciones: null, estado: "pendiente", agregado_por: "dueno", orden: 1, sucursal: null, unidades_por_bulto: null, created_at: "", updated_at: "" }],
   productos: [], proveedores: [], precios: [], consultas: [], jornada: null, servidor_at: "", realtime: null,
 };
 

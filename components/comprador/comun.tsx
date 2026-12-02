@@ -3,7 +3,10 @@ import { useMemo } from "react";
 import { etiquetaUnidad, numero, pesos, type Variacion } from "@/lib/calculos";
 import { useApp } from "@/lib/cliente/store";
 import type { Precio, Producto, Proveedor, ResumenJornada } from "@/lib/tipos";
-import { IndicadorVariacion, cx, fechaCorta } from "../ui";
+import { textoCantidad, textoRepartoWhatsApp } from "@/lib/lista";
+import { nombreSucursal } from "@/lib/sucursales";
+import { EtiquetaSucursal } from "../Sucursal";
+import { BotonWhatsApp, IndicadorVariacion, cx, fechaCorta } from "../ui";
 
 export const SIN_PRECIOS: Precio[] = [];
 export const SIN_PROVEEDORES: Proveedor[] = [];
@@ -53,6 +56,7 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
               : `▲ Pagaste ${pesos(r.diferencia_total)} MÁS que con los precios anteriores (mismas cantidades).`}
         </div>
       )}
+      {r.reparto && r.reparto.length > 0 && !enCurso && <Reparto r={r} />}
       {r.por_proveedor.length > 0 && (
         <div>
           <h3 className="mb-2 text-lg font-bold">Por mayorista</h3>
@@ -75,7 +79,10 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
             {r.productos.map((p, i) => (
               <li key={i} className="rounded-2xl border-2 border-gray-200 bg-white p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-bold leading-tight">{p.nombre}</div>
+                  <div className="font-bold leading-tight">
+                    {p.sucursal !== undefined && <EtiquetaSucursal sucursal={p.sucursal ?? null} className="mr-1 align-middle" />}
+                    {p.nombre}
+                  </div>
                   <div className="text-right font-bold">{pesos(p.importe_total)}</div>
                 </div>
                 <div className="text-sm text-gray-600">
@@ -125,6 +132,36 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
         </a>
       )}
       <p className="text-center text-sm text-gray-500">Resumen del {fechaCorta(r.fecha)}</p>
+    </div>
+  );
+}
+
+/** Qué va a cada sucursal y cuánto se gastó para cada una (para repartir la mercadería). */
+export function Reparto({ r }: { r: ResumenJornada }) {
+  const reparto = r.reparto ?? [];
+  return (
+    <div>
+      <h3 className="mb-2 text-lg font-bold">Qué va a cada sucursal</h3>
+      <div className="flex flex-col gap-3">
+        {reparto.map((x) => (
+          <details key={x.sucursal ?? "sin"} className="rounded-2xl border-2 border-gray-200 bg-white p-3" open={reparto.length <= 2}>
+            <summary className="flex cursor-pointer items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-lg font-bold">
+                <EtiquetaSucursal sucursal={x.sucursal} /> {nombreSucursal(x.sucursal)}
+              </span>
+              <span className="text-lg font-extrabold">{pesos(x.total)}</span>
+            </summary>
+            <ul className="mt-2 flex flex-col gap-1 text-base">
+              {x.productos.map((p, i) => (
+                <li key={i}>
+                  • <b>{textoCantidad(p.cantidad, p.unidad, p.unidades_por_bulto)}</b> {p.nombre} <span className="text-sm text-gray-500">({p.proveedor})</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </div>
+      <BotonWhatsApp texto={textoRepartoWhatsApp(reparto, new Date(r.fecha))} etiqueta="Mandar el reparto por WhatsApp" className="mt-3 w-full" />
     </div>
   );
 }

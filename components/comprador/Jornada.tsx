@@ -5,7 +5,9 @@ import { avisar, encolar, sincronizar, useApp } from "@/lib/cliente/store";
 import { setProveedorActivo } from "@/lib/cliente/proveedorActivo";
 import type { Item, Jornada as TJornada } from "@/lib/tipos";
 import { Boton, Cargando, Hoja, Vacio, fechaCorta, fechaHora } from "../ui";
-import { SIN_PRECIOS, SIN_PRODUCTOS, SIN_PROVEEDORES, TarjetaNumero, VistaResumen } from "./comun";
+import { nombreSucursal } from "@/lib/sucursales";
+import { EtiquetaSucursal } from "../Sucursal";
+import { Reparto, SIN_PRECIOS, SIN_PRODUCTOS, SIN_PROVEEDORES, TarjetaNumero, VistaResumen } from "./comun";
 
 const SIN_ITEMS: Item[] = [];
 
@@ -83,6 +85,18 @@ export function Jornada() {
             <div className="text-sm font-bold uppercase opacity-80">Jornada en curso · desde {fechaHora(jornada.iniciada_at)}</div>
             <div className="text-5xl font-extrabold">{pesos(resumen?.total ?? 0)}</div>
             <div className="text-lg opacity-90">gastado hasta ahora</div>
+            {resumen?.por_sucursal && resumen.por_sucursal.length > 0 && (
+              <div className="mt-3 flex flex-col gap-1 border-t border-white/30 pt-2">
+                {resumen.por_sucursal.map((x) => (
+                  <div key={x.sucursal ?? "sin"} className="flex items-center justify-between text-lg">
+                    <span className="flex items-center gap-2 font-semibold">
+                      <EtiquetaSucursal sucursal={x.sucursal} className="ring-1 ring-white" /> {nombreSucursal(x.sucursal)}
+                    </span>
+                    <b>{pesos(x.total)}</b>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-2">
             <TarjetaNumero titulo="Comprados" valor={comprados} color="verde" chico />
@@ -98,6 +112,11 @@ export function Jornada() {
                 </li>
               ))}
             </ul>
+          )}
+          {resumen && (resumen.reparto?.length ?? 0) > 0 && (
+            <div className="rounded-2xl border-2 border-gray-200 bg-gray-50 p-3">
+              <Reparto r={resumen} />
+            </div>
           )}
           {sinStock.length > 0 && (
             <p className="rounded-2xl bg-gray-100 p-3 text-base">

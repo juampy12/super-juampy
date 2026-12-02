@@ -15,6 +15,20 @@ No hay PIN. Cada persona entra **una sola vez** con su link personal y queda log
 - Si un link se filtra: cambiar `ACCESO_DUENO` / `ACCESO_COMPRADOR` en Vercel y redeployar. Para cerrar **todas** las sesiones abiertas: cambiar `SESSION_VERSION` (por ej. a `2`).
 - `/salir` cierra la sesión en ese celular.
 
+## Sucursales (Av. San Martín / Alberdi)
+
+- Cada vez que se entra a la app aparece **«¿Para qué sucursal?»** (no queda fija en el celular). Se vuelve a preguntar si se
+  reabre la app o si quedó sin usar un rato (20 min el dueño, 3 h el comprador). Arriba siempre se ve la sucursal elegida
+  y tocándola se cambia.
+- Cada renglón de la lista pertenece a una sucursal: lo mismo pedido por las dos queda en renglones separados y nunca se suman entre sí.
+- El comprador puede elegir una sucursal (compra separada) o **«Las dos juntas»** (compra en conjunto): el mismo producto
+  pedido por las dos aparece en un solo renglón; se carga el precio una vez y la cantidad de cada sucursal. Se guarda una
+  compra por sucursal con el mismo `grupo_id` (así cada una tiene su gasto, y la variación de precio no se compara contra la otra parte).
+- El resumen de la jornada muestra el gasto por sucursal y **qué va a cada una** (también para mandar por WhatsApp).
+- Los renglones anteriores a esta función quedan «Sin sucursal»: se ven en las dos y se asignan desde «Editar».
+- El dictado guarda el contenido de cajas/bultos («dos cajas **de 12**») como dato (`unidades_por_bulto`), lo que permite
+  convertir compras en botellas o en cajas de otro tamaño sin adivinar.
+
 ## Arquitectura
 
 - **Next.js 16 + React 19 + TypeScript + Tailwind 4**, desplegado en **Vercel** (región São Paulo `gru1`).

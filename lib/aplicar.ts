@@ -37,6 +37,8 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
           estado: d.estado === "sin_stock" ? "sin_stock" : "pendiente",
           agregado_por: e.rol,
           orden: d.orden ?? op.ts,
+          sucursal: d.sucursal ?? null,
+          unidades_por_bulto: d.unidades_por_bulto ?? null,
           created_at: ahora,
           updated_at: ahora,
           _local: true,
@@ -45,7 +47,7 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
       }
       const prev = e.items[i];
       const sig: Item = { ...prev, _local: true, updated_at: ahora };
-      for (const k of ["nombre", "marca", "presentacion", "observaciones", "cantidad", "orden", "producto_id"] as const) {
+      for (const k of ["nombre", "marca", "presentacion", "observaciones", "cantidad", "orden", "producto_id", "sucursal", "unidades_por_bulto"] as const) {
         if (d[k] !== undefined) (sig as unknown as Record<string, unknown>)[k] = d[k];
       }
       if (d.unidad !== undefined) sig.unidad = normalizarUnidad(d.unidad);
@@ -106,6 +108,8 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
         anulado: false,
         cantidad_lista: item ? (d.cantidad_lista ?? 0) : 0,
         tipo: "compra",
+        sucursal: item?.sucursal ?? null,
+        grupo_id: d.grupo_id ?? null,
         _local: true,
       };
       const descuenta = registro.cantidad_lista ?? 0;

@@ -12,9 +12,9 @@ import { db, datosRealtime } from "./supabase";
 
 const COLS_PRODUCTO = "id,nombre,marca,presentacion,unidad_compra,unidades_por_bulto,veces_pedido,ultimo_pedido_at";
 const COLS_ITEM =
-  "id,producto_id,nombre,marca,presentacion,unidad,cantidad,cantidad_comprada,observaciones,estado,agregado_por,orden,created_at,updated_at";
+  "id,producto_id,nombre,marca,presentacion,unidad,cantidad,cantidad_comprada,observaciones,estado,agregado_por,orden,sucursal,unidades_por_bulto,created_at,updated_at";
 const COLS_PRECIO =
-  "id,producto_id,proveedor_id,item_id,jornada_id,fecha,cantidad,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,importe_total,costo_unitario,anulado,cantidad_lista";
+  "id,producto_id,proveedor_id,item_id,jornada_id,fecha,cantidad,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,importe_total,costo_unitario,anulado,cantidad_lista,sucursal,grupo_id";
 const COLS_CONSULTA =
   "id,producto_id,proveedor_id,item_id,fecha,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,costo_unitario,anulado,notas";
 
@@ -24,7 +24,7 @@ function num<T extends Record<string, unknown>>(r: T, campos: (keyof T)[]): T {
   return o;
 }
 
-export const normItem = (r: Record<string, unknown>) => num(r, ["cantidad", "cantidad_comprada", "orden"]) as unknown as Item;
+export const normItem = (r: Record<string, unknown>) => num(r, ["cantidad", "cantidad_comprada", "orden", "unidades_por_bulto"]) as unknown as Item;
 export const normProducto = (r: Record<string, unknown>) => num(r, ["unidades_por_bulto", "veces_pedido"]) as unknown as Producto;
 export const normPrecio = (r: Record<string, unknown>) =>
   ({
@@ -155,6 +155,8 @@ const itemDatos = z.object({
   estado: z.enum(["pendiente", "sin_stock"]).optional(),
   agregado_por: z.enum(["dueno", "comprador"]).nullable().optional(),
   orden: z.number().optional(),
+  sucursal: z.enum(["san_martin", "alberdi"]).nullable().optional(),
+  unidades_por_bulto: z.number().positive().max(10000).nullable().optional(),
 });
 
 const opSchema = z.discriminatedUnion("tipo", [
@@ -186,6 +188,7 @@ const opSchema = z.discriminatedUnion("tipo", [
       descuento_pct: z.number().min(0).max(100),
       fecha: z.string().datetime({ offset: true }),
       cantidad_lista: z.number().min(0).max(100000).nullable().optional(),
+      grupo_id: uuidZ.nullable().optional(),
     }),
   }),
   z.object({
@@ -267,6 +270,7 @@ async function aplicarOp(rol: Rol, op: Op) {
           marca: d.marca,
           presentacion: d.presentacion,
           unidad: d.unidad,
+          unidades_por_bulto: d.unidades_por_bulto ?? null,
         });
         chequear(
           await s.from("compras_items").upsert(
@@ -282,6 +286,8 @@ async function aplicarOp(rol: Rol, op: Op) {
               estado: rol === "comprador" && d.estado === "sin_stock" ? "sin_stock" : "pendiente",
               agregado_por: rol, // nunca se confía en lo que manda el celular
               orden: d.orden ?? Date.now(),
+              sucursal: d.sucursal ?? null,
+              unidades_por_bulto: d.unidades_por_bulto ?? null,
             },
             { onConflict: "id", ignoreDuplicates: true },
           ),
@@ -296,7 +302,7 @@ async function aplicarOp(rol: Rol, op: Op) {
         return;
       }
       const cambios: Record<string, unknown> = {};
-      for (const k of ["nombre", "marca", "presentacion", "observaciones", "cantidad", "orden"] as const) {
+      for (const k of ["nombre", "marca", "presentacion", "observaciones", "cantidad", "orden", "sucursal", "unidades_por_bulto"] as const) {
         if (d[k] !== undefined) cambios[k] = d[k];
       }
       if (d.unidad !== undefined) cambios.unidad = normalizarUnidad(d.unidad);
@@ -399,6 +405,7 @@ async function aplicarOp(rol: Rol, op: Op) {
             importe_total: calc.importe_total,
             costo_unitario: calc.costo_unitario,
             cantidad_lista,
+            grupo_id: d.grupo_id ?? null,
           },
         }),
       );
