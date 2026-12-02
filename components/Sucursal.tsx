@@ -1,5 +1,6 @@
 "use client";
 // Elegir para qué sucursal se trabaja: aparece cada vez que se entra a la app.
+import { useApp } from "@/lib/cliente/store";
 import { elegirPersona, elegirSucursal, usePersona } from "@/lib/cliente/sucursal";
 import { PERSONAS, type Persona } from "@/lib/personas";
 import { CORTO_SUCURSAL, NOMBRE_SUCURSAL, SUCURSALES, type VistaSucursal } from "@/lib/sucursales";
@@ -62,7 +63,10 @@ export function ElegirSucursal({ rol, items, onElegida }: { rol: Rol; items: Ite
  * (las empleadas tienen sucursal fija, así que vuelven a "¿Quién sos?").
  */
 export function ChipSucursal({ vista, className }: { vista: VistaSucursal; className?: string }) {
-  const persona = usePersona();
+  const rol = useApp((e) => e.datos?.rol);
+  // en el link de comprador siempre es Juampy: no se muestra (ni se usa) otra persona
+  const elegida = usePersona();
+  const persona = rol === "dueno" ? elegida : null;
   const color = vista === "ambas" ? "bg-gray-800" : COLOR_SUCURSAL[vista].fondo;
   const fija = persona?.sucursal != null;
   return (
