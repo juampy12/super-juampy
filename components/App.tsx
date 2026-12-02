@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { iniciar, useApp } from "@/lib/cliente/store";
-import { configurarRetorno, useSucursal } from "@/lib/cliente/sucursal";
+import { configurarRetorno, usePersona, useSucursal } from "@/lib/cliente/sucursal";
 import type { Item } from "@/lib/tipos";
 import { ModoComprador } from "./comprador/ModoComprador";
 import { ModoDueno } from "./ModoDueno";
-import { ElegirSucursal } from "./Sucursal";
+import { ElegirPersona, ElegirSucursal } from "./Sucursal";
 import { Avisos, Cargando } from "./ui";
 
 export default function App() {
@@ -19,6 +19,7 @@ export default function App() {
   const cargado = useApp((e) => e.cargado);
   const [verComoDueno, setVerComoDueno] = useState(false);
   const vista = useSucursal();
+  const persona = usePersona();
 
   useEffect(() => {
     iniciar();
@@ -35,12 +36,21 @@ export default function App() {
   configurarRetorno(datos.rol === "comprador" ? 180 : 20);
   const comoDueno = datos.rol === "dueno" || verComoDueno;
 
-  // cada vez que se entra: ¿para qué sucursal? (el modo dueño necesita una sola)
-  if (!vista || (comoDueno && vista === "ambas")) {
+  // cada vez que se entra con el link de dueño: ¿quién sos? (Toro, Daya, Dani)
+  if (datos.rol === "dueno" && (!persona || persona.rol !== "dueno")) {
     return (
       <>
         <Avisos />
-        <ElegirSucursal rol={datos.rol} items={datos.items as Item[]} soloUna={comoDueno} />
+        <ElegirPersona items={datos.items as Item[]} />
+      </>
+    );
+  }
+  // ...y ¿para qué sucursal? (Daya y Dani ya entran a la suya)
+  if (!vista) {
+    return (
+      <>
+        <Avisos />
+        <ElegirSucursal rol={datos.rol} items={datos.items as Item[]} />
       </>
     );
   }
@@ -51,7 +61,7 @@ export default function App() {
       {!comoDueno ? (
         <ModoComprador vista={vista} onModoDueno={() => setVerComoDueno(true)} />
       ) : (
-        <ModoDueno sucursal={vista === "ambas" ? "san_martin" : vista} onVolver={datos.rol === "comprador" ? () => setVerComoDueno(false) : undefined} />
+        <ModoDueno vista={vista} onVolver={datos.rol === "comprador" ? () => setVerComoDueno(false) : undefined} />
       )}
     </>
   );

@@ -5,7 +5,7 @@ import { avisar, encolar, useApp } from "@/lib/cliente/store";
 import { agruparPorProducto, falta, itemsDeSucursal, nombreSucursal, type GrupoLista, type VistaSucursal } from "@/lib/sucursales";
 import type { Item, Precio } from "@/lib/tipos";
 import { EtiquetaSucursal } from "../Sucursal";
-import { EditarItem } from "../Productos";
+import { EditarItem, QuienAnoto } from "../Productos";
 import { BotonWhatsApp, Boton, Vacio, cx, fechaCorta, fechaHora } from "../ui";
 import { RegistrarCompra } from "./RegistrarCompra";
 import { SIN_PRECIOS, textoPrecioRegistro, useNombresProveedor } from "./comun";
@@ -189,6 +189,7 @@ function FilaItem({
         </div>
         <div className={cx("text-lg font-semibold leading-tight", comprado && "line-through decoration-2 opacity-70")}>{nombreCompleto(i)}</div>
         {i.observaciones && <div className="text-sm text-gray-600">📝 {i.observaciones}</div>}
+        <QuienAnoto item={i} />
         {ultimo && (
           <div className="mt-1 text-sm text-gray-600">
             Pagado: <b>{textoPrecioRegistro(ultimo)}</b> · {nombresProv.get(ultimo.proveedor_id)} · {fechaCorta(ultimo.fecha)}
@@ -251,6 +252,7 @@ function FilaGrupo({
               {i.estado === "comprado" && " ✓"}
               {i.estado === "sin_stock" && " ✗"}
               {i._local && " 📱"}
+              {i.anotado_por && <span className="font-normal text-gray-500">· {i.anotado_por}</span>}
             </button>
           ))}
         </div>

@@ -13,6 +13,7 @@ import { BotonWhatsApp, ErroresPendientes, EstadoSync, Hoja, cx } from "../ui";
 import { SIN_PRECIOS, useNombresProveedor } from "./comun";
 import { ElegirProveedor } from "./ElegirProveedor";
 import { Jornada } from "./Jornada";
+import { Movimientos } from "./Movimientos";
 import { ListaCompras } from "./ListaCompras";
 import { Precios } from "./Precios";
 import { Proveedores } from "./Proveedores";
@@ -32,6 +33,7 @@ export function ModoComprador({ vista, onModoDueno }: { vista: VistaSucursal; on
     else setManual(vista);
   };
   const [menu, setMenu] = useState(false);
+  const [verMovimientos, setVerMovimientos] = useState(false);
   const [productoPrecios, setProductoPrecios] = useState<string | null>(null);
   const [eligiendoProv, setEligiendoProv] = useState(false);
   const activo = useProveedorActivo();
@@ -153,6 +155,7 @@ export function ModoComprador({ vista, onModoDueno }: { vista: VistaSucursal; on
           }}
         />
       )}
+      {verMovimientos && <Movimientos onCerrar={() => setVerMovimientos(false)} />}
       {manual && <AgregarManual sucursal={manual} onCerrar={() => setManual(null)} />}
       <Hoja abierta={menu} onCerrar={() => setMenu(false)} titulo="Opciones">
         <div className="flex flex-col gap-3">
@@ -164,6 +167,15 @@ export function ModoComprador({ vista, onModoDueno }: { vista: VistaSucursal; on
             className="rounded-2xl border-2 border-gray-200 bg-white px-4 py-4 text-left text-lg font-bold"
           >
             👴 Ver como lo ve papá (modo dueño)
+          </button>
+          <button
+            onClick={() => {
+              setMenu(false);
+              setVerMovimientos(true);
+            }}
+            className="rounded-2xl border-2 border-gray-200 bg-white px-4 py-4 text-left text-lg font-bold"
+          >
+            📋 Quién anotó o cambió qué
           </button>
           <BotonWhatsApp items={items} />
           <a href="/api/exportar?tipo=historial" className="rounded-2xl border-2 border-gray-200 bg-white px-4 py-4 text-lg font-bold">

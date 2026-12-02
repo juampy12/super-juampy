@@ -2,6 +2,7 @@
 // Estado del celular: copia local + cola de cambios pendientes (funciona sin internet)
 // + sincronización con el servidor y aviso en tiempo real.
 
+import { leerPersona } from "./sucursal";
 import { useSyncExternalStore } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { aplicarLocal, describirOp } from "../aplicar";
@@ -200,7 +201,7 @@ function programarReintento() {
 }
 
 export function encolar(nueva: NuevaOp): string {
-  const op = { ...nueva, id: uuid(), ts: Date.now() } as Op;
+  const op = { ...nueva, id: uuid(), ts: Date.now(), por: leerPersona() } as Op;
   set({ cola: [...estado.cola, op] });
   guardar();
   void sincronizar();
@@ -209,7 +210,8 @@ export function encolar(nueva: NuevaOp): string {
 
 export function encolarVarias(nuevas: NuevaOp[]) {
   const ts = Date.now();
-  const ops = nuevas.map((n, i) => ({ ...n, id: uuid(), ts: ts + i }) as Op);
+  const por = leerPersona();
+  const ops = nuevas.map((n, i) => ({ ...n, id: uuid(), ts: ts + i, por }) as Op);
   set({ cola: [...estado.cola, ...ops] });
   guardar();
   void sincronizar();

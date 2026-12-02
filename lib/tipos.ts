@@ -42,6 +42,10 @@ export interface Item {
   sucursal: Sucursal | null;
   /** Unidades que trae cada caja/bulto/fardo pedido ("2 cajas de 12"). null = no se dijo. */
   unidades_por_bulto: number | null;
+  /** Quién lo anotó (Toro, Daya, Dani, Juampy). null en renglones viejos. */
+  anotado_por?: string | null;
+  /** Quién hizo el último cambio. */
+  cambiado_por?: string | null;
   created_at: string;
   updated_at: string;
   /** Solo en cliente: cambios sin sincronizar */
@@ -141,7 +145,10 @@ export interface Estado {
 
 // ---- Operaciones (cola offline) ----
 
-export type Op =
+/** Cada operación lleva quién la hizo (id de persona); el servidor la valida contra el link usado. */
+export type Op = OpSinAutor & { por?: string | null };
+
+type OpSinAutor =
   | { id: string; ts: number; tipo: "item.upsert"; datos: Partial<Item> & { id: string } }
   | { id: string; ts: number; tipo: "item.sumar"; datos: { id: string; delta: number; unidad?: string | null } }
   | { id: string; ts: number; tipo: "item.borrar"; datos: { id: string } }
@@ -198,3 +205,12 @@ export type Op =
   | { id: string; ts: number; tipo: "jornada.finalizar"; datos: { id: string } };
 
 export type TipoOp = Op["tipo"];
+
+export interface Movimiento {
+  id: string;
+  fecha: string;
+  por: string | null;
+  accion: string;
+  sucursal: Sucursal | null;
+  detalle: string;
+}

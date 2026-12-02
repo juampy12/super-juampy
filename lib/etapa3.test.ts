@@ -196,3 +196,28 @@ describe("compra repartida entre las dos sucursales", () => {
     expect(wa).toContain("*ALBERDI*\n• 3 cajas x12 Coca-Cola 500 ml\n• 2 bultos Azúcar");
   });
 });
+
+describe("quién anotó cada cosa", () => {
+  it("Daya y Dani entran directo a su sucursal; Toro elige", async () => {
+    const { PERSONAS } = await import("./personas");
+    const por = Object.fromEntries(PERSONAS.map((p) => [p.nombre, p.sucursal]));
+    expect(por).toEqual({ Toro: null, Daya: "alberdi", Dani: "san_martin" });
+  });
+
+  it("el servidor no confía en el nombre que manda el celular", async () => {
+    const { autorValido } = await import("./personas");
+    expect(autorValido("dueno", "daya")).toBe("Daya");
+    expect(autorValido("dueno", "toro")).toBe("Toro");
+    expect(autorValido("dueno", "juampy")).toBeNull(); // el link de dueño no puede firmar como comprador
+    expect(autorValido("dueno", "cualquiera")).toBeNull();
+    expect(autorValido("comprador", "daya")).toBe("Juampy"); // el link de comprador siempre es Juampy
+  });
+
+  it("en el celular se ve al instante quién lo anotó y quién lo cambió", () => {
+    const e: Estado = { rol: "dueno", items: [], productos: [], proveedores: [], precios: [], consultas: [], jornada: null, servidor_at: "", realtime: null };
+    let s = aplicarLocal(e, { id: "o1", ts: 1, por: "daya", tipo: "item.upsert", datos: { id: "x", nombre: "Yerba", unidad: "bulto", cantidad: 2, sucursal: "alberdi" } });
+    expect(s.items[0].anotado_por).toBe("Daya");
+    s = aplicarLocal(s, { id: "o2", ts: 2, por: "toro", tipo: "item.sumar", datos: { id: "x", delta: 1, unidad: "bulto" } });
+    expect([s.items[0].anotado_por, s.items[0].cambiado_por, s.items[0].cantidad]).toEqual(["Daya", "Toro", 3]);
+  });
+});

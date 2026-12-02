@@ -1,6 +1,7 @@
 "use client";
 // Elegir para qué sucursal se trabaja: aparece cada vez que se entra a la app.
-import { elegirSucursal } from "@/lib/cliente/sucursal";
+import { elegirPersona, elegirSucursal, usePersona } from "@/lib/cliente/sucursal";
+import { PERSONAS, type Persona } from "@/lib/personas";
 import { CORTO_SUCURSAL, NOMBRE_SUCURSAL, SUCURSALES, type VistaSucursal } from "@/lib/sucursales";
 import type { Item, Rol, Sucursal } from "@/lib/tipos";
 import { Hoja, cx } from "./ui";
@@ -13,18 +14,22 @@ export const COLOR_SUCURSAL: Record<Sucursal, { fondo: string; texto: string; bo
 
 const faltan = (items: Item[], s: Sucursal) => items.filter((i) => i.sucursal === s && (i.estado === "pendiente" || i.estado === "parcial")).length;
 
-export function ElegirSucursal({ rol, items, soloUna = false, onElegida }: { rol: Rol; items: Item[]; soloUna?: boolean; onElegida?: (v: VistaSucursal) => void }) {
+export function ElegirSucursal({ rol, items, onElegida }: { rol: Rol; items: Item[]; onElegida?: (v: VistaSucursal) => void }) {
+  const persona = usePersona();
   const elegir = (v: VistaSucursal) => {
     elegirSucursal(v);
     onElegida?.(v);
   };
-  const comprador = rol === "comprador" && !soloUna;
+  const comprador = rol === "comprador";
   return (
     <main className="seguro-arriba seguro-abajo mx-auto flex min-h-dvh max-w-xl flex-col gap-4 p-5">
       <div className="flex flex-col items-center gap-2 pt-2 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-super-juampy-header.png" alt="Super Juampy" className="h-20 w-auto" />
-        <h1 className="text-3xl font-extrabold leading-tight">{comprador ? "¿Para qué sucursal comprás hoy?" : "¿Para qué sucursal es la lista?"}</h1>
+        <h1 className="text-3xl font-extrabold leading-tight">
+          {persona && !comprador ? `Hola ${persona.nombre}. ` : ""}
+          {comprador ? "¿Para qué sucursal comprás hoy?" : "¿Para qué sucursal es la lista?"}
+        </h1>
       </div>
       {SUCURSALES.map((s) => {
         const n = faltan(items, s);
@@ -39,24 +44,72 @@ export function ElegirSucursal({ rol, items, soloUna = false, onElegida }: { rol
           </button>
         );
       })}
-      {comprador && (
-        <button onClick={() => elegir("ambas")} className="flex flex-col items-center justify-center gap-1 rounded-3xl border-4 border-gray-800 bg-white p-5 text-gray-900 shadow active:bg-gray-100">
-          <span className="text-3xl font-extrabold">LAS DOS JUNTAS</span>
-          <span className="text-lg font-semibold text-gray-600">Compra en conjunto · después repartís</span>
+      <button onClick={() => elegir("ambas")} className="flex flex-col items-center justify-center gap-1 rounded-3xl border-4 border-gray-800 bg-white p-5 text-gray-900 shadow active:bg-gray-100">
+        <span className="text-3xl font-extrabold">LAS DOS JUNTAS</span>
+        <span className="text-lg font-semibold text-gray-600">{comprador ? "Compra en conjunto · después repartís" : "Ver y anotar para las dos"}</span>
+      </button>
+      {!comprador && persona && (
+        <button onClick={() => elegirPersona(null)} className="py-2 text-lg font-semibold text-gray-600 underline">
+          ← No soy {persona.nombre}
         </button>
       )}
     </main>
   );
 }
 
-/** Botón de la barra de arriba: muestra la sucursal elegida; tocándolo se vuelve a elegir. */
+/**
+ * Botón de la barra de arriba: quién está anotando y para qué sucursal. Tocándolo se vuelve a elegir
+ * (las empleadas tienen sucursal fija, así que vuelven a "¿Quién sos?").
+ */
 export function ChipSucursal({ vista, className }: { vista: VistaSucursal; className?: string }) {
+  const persona = usePersona();
   const color = vista === "ambas" ? "bg-gray-800" : COLOR_SUCURSAL[vista].fondo;
+  const fija = persona?.sucursal != null;
   return (
-    <button onClick={() => elegirSucursal(null)} className={cx("flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-white", color, className)}>
-      <span className="text-base font-extrabold">📍 {vista === "ambas" ? "Las dos sucursales" : NOMBRE_SUCURSAL[vista]}</span>
+    <button
+      onClick={() => (fija ? elegirPersona(null) : elegirSucursal(null))}
+      className={cx("flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-white", color, className)}
+    >
+      <span className="text-base font-extrabold">
+        📍 {vista === "ambas" ? "Las dos sucursales" : NOMBRE_SUCURSAL[vista]}
+        {persona && persona.rol === "dueno" && <span className="font-semibold opacity-90"> · {persona.nombre}</span>}
+      </span>
       <span className="text-sm font-semibold opacity-90">Cambiar</span>
     </button>
+  );
+}
+
+/** "¿Quién sos?": la primera pantalla del link de dueño (Toro, Daya, Dani). */
+export function ElegirPersona({ items }: { items: Item[] }) {
+  const elegir = (p: Persona) => elegirPersona(p);
+  return (
+    <main className="seguro-arriba seguro-abajo mx-auto flex min-h-dvh max-w-xl flex-col gap-4 p-5">
+      <div className="flex flex-col items-center gap-2 pt-2 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-super-juampy-header.png" alt="Super Juampy" className="h-20 w-auto" />
+        <h1 className="text-3xl font-extrabold leading-tight">¿Quién sos?</h1>
+      </div>
+      {PERSONAS.map((p) => {
+        const color = p.sucursal ? COLOR_SUCURSAL[p.sucursal] : null;
+        const n = p.sucursal ? faltan(items, p.sucursal) : null;
+        return (
+          <button
+            key={p.id}
+            onClick={() => elegir(p)}
+            className={cx(
+              "flex flex-1 flex-col items-center justify-center gap-1 rounded-3xl p-5 shadow-lg active:brightness-90",
+              color ? cx(color.fondo, "text-white") : "border-4 border-gray-800 bg-white text-gray-900",
+            )}
+          >
+            <span className="text-5xl font-extrabold">{p.nombre.toUpperCase()}</span>
+            <span className={cx("text-xl font-semibold", color ? "opacity-90" : "text-gray-600")}>
+              {p.detalle}
+              {n != null && ` · ${n === 0 ? "no falta nada" : `faltan ${n}`}`}
+            </span>
+          </button>
+        );
+      })}
+    </main>
   );
 }
 

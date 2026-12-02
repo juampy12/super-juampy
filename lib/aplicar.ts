@@ -2,7 +2,14 @@
 // para que la pantalla muestre el cambio al instante aunque no haya internet. Puro y testeable.
 
 import { calcularCompra, cantidadDescontada, claveProducto, estadoTrasCompra, normalizarUnidad } from "./calculos";
+import { buscarPersona, COMPRADOR } from "./personas";
 import type { Estado, Item, Op, Precio } from "./tipos";
+
+/** Nombre de quien hizo el cambio, para mostrarlo al instante (el servidor lo vuelve a validar). */
+function autor(e: Estado, op: Op): string | null {
+  if (e.rol === "comprador") return COMPRADOR.nombre;
+  return buscarPersona(op.por)?.nombre ?? null;
+}
 
 /** Marca de "guardado solo en este celular, falta enviar" */
 export type ConLocal<T> = T & { _local?: boolean };
@@ -39,6 +46,8 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
           orden: d.orden ?? op.ts,
           sucursal: d.sucursal ?? null,
           unidades_por_bulto: d.unidades_por_bulto ?? null,
+          anotado_por: autor(e, op),
+          cambiado_por: null,
           created_at: ahora,
           updated_at: ahora,
           _local: true,
@@ -46,7 +55,7 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
         return { ...e, items: [...e.items, nuevo] };
       }
       const prev = e.items[i];
-      const sig: Item = { ...prev, _local: true, updated_at: ahora };
+      const sig: Item = { ...prev, _local: true, updated_at: ahora, cambiado_por: autor(e, op) ?? prev.cambiado_por ?? null };
       for (const k of ["nombre", "marca", "presentacion", "observaciones", "cantidad", "orden", "producto_id", "sucursal", "unidades_por_bulto"] as const) {
         if (d[k] !== undefined) (sig as unknown as Record<string, unknown>)[k] = d[k];
       }
@@ -66,7 +75,7 @@ export function aplicarLocal(e: Estado, op: Op): Estado {
         if (u && ux && u !== ux) return [x];
         const c = x.cantidad + op.datos.delta;
         if (c <= 0) return x.cantidad_comprada > 0 ? [{ ...x, cantidad: x.cantidad_comprada, estado: "comprado" as const, _local: true }] : [];
-        return [{ ...x, cantidad: c, estado: x.estado === "sin_stock" ? x.estado : estadoTrasCompra(c, x.cantidad_comprada), _local: true }];
+        return [{ ...x, cantidad: c, estado: x.estado === "sin_stock" ? x.estado : estadoTrasCompra(c, x.cantidad_comprada), cambiado_por: autor(e, op) ?? x.cambiado_por ?? null, _local: true }];
       });
       return { ...e, items };
     }

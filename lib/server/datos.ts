@@ -7,12 +7,15 @@ import {
   normalizarUnidad,
   resumirJornada,
 } from "../calculos";
-import type { Estado, Item, Jornada, Op, Precio, Producto, Proveedor, Rol } from "../tipos";
+import { textoCantidad } from "../lista";
+import { autorValido } from "../personas";
+import { nombreSucursal } from "../sucursales";
+import type { Estado, Item, Jornada, Movimiento, Op, Precio, Producto, Proveedor, Rol } from "../tipos";
 import { db, datosRealtime } from "./supabase";
 
 const COLS_PRODUCTO = "id,nombre,marca,presentacion,unidad_compra,unidades_por_bulto,veces_pedido,ultimo_pedido_at";
 const COLS_ITEM =
-  "id,producto_id,nombre,marca,presentacion,unidad,cantidad,cantidad_comprada,observaciones,estado,agregado_por,orden,sucursal,unidades_por_bulto,created_at,updated_at";
+  "id,producto_id,nombre,marca,presentacion,unidad,cantidad,cantidad_comprada,observaciones,estado,agregado_por,orden,sucursal,unidades_por_bulto,anotado_por,cambiado_por,created_at,updated_at";
 const COLS_PRECIO =
   "id,producto_id,proveedor_id,item_id,jornada_id,fecha,cantidad,unidad,unidades_por_bulto,precio_unidad_compra,descuento_pct,precio_neto,importe_total,costo_unitario,anulado,cantidad_lista,sucursal,grupo_id";
 const COLS_CONSULTA =
@@ -242,7 +245,7 @@ export async function aplicarOps(rol: Rol, crudas: unknown[]): Promise<Resultado
       continue;
     }
     try {
-      await aplicarOp(rol, op);
+      await aplicarOp(rol, op, autorValido(rol, (cruda as { por?: unknown })?.por));
       resultados.push({ id, ok: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -255,7 +258,20 @@ export async function aplicarOps(rol: Rol, crudas: unknown[]): Promise<Resultado
   return resultados;
 }
 
-async function aplicarOp(rol: Rol, op: Op) {
+/** Deja asentado quién hizo qué en la lista. Nunca hace fallar el cambio en sí. */
+async function registrarMovimiento(op: Op, rol: Rol, por: string | null, accion: string, item: Pick<Item, "id" | "sucursal"> | null, detalle: string) {
+  try {
+    await db()
+      .from("compras_movimientos")
+      .upsert({ id: op.id, fecha: new Date(op.ts).toISOString(), por, rol, accion, item_id: item?.id ?? null, sucursal: item?.sucursal ?? null, detalle }, { onConflict: "id", ignoreDuplicates: true });
+  } catch (e) {
+    console.error("[movimientos]", e);
+  }
+}
+
+const nombreItem = (i: Pick<Item, "nombre" | "marca" | "presentacion">) => [i.nombre, i.marca && !i.nombre.toLowerCase().includes(i.marca.toLowerCase()) ? i.marca : null, i.presentacion].filter(Boolean).join(" ");
+
+async function aplicarOp(rol: Rol, op: Op, por: string | null = null) {
   const s = db();
   switch (op.tipo) {
     case "item.upsert": {
@@ -288,10 +304,12 @@ async function aplicarOp(rol: Rol, op: Op) {
               orden: d.orden ?? Date.now(),
               sucursal: d.sucursal ?? null,
               unidades_por_bulto: d.unidades_por_bulto ?? null,
+              anotado_por: por,
             },
             { onConflict: "id", ignoreDuplicates: true },
           ),
         );
+        await registrarMovimiento(op, rol, por, "agrego", { id: d.id, sucursal: d.sucursal ?? null }, `Anotó ${textoCantidad(d.cantidad ?? 1, normalizarUnidad(d.unidad), d.unidades_por_bulto)} ${nombreItem({ nombre: d.nombre, marca: d.marca ?? null, presentacion: d.presentacion ?? null })}`);
         const prod = await s.from("compras_productos").select("veces_pedido").eq("id", producto_id).single();
         if (prod.data) {
           await s
@@ -326,24 +344,48 @@ async function aplicarOp(rol: Rol, op: Op) {
           unidad: d.unidad !== undefined ? d.unidad : previo.unidad,
         });
       }
-      if (Object.keys(cambios).length) chequear(await s.from("compras_items").update(cambios).eq("id", d.id));
+      if (Object.keys(cambios).length) {
+        chequear(await s.from("compras_items").update({ ...cambios, cambiado_por: por }).eq("id", d.id));
+        const partes: string[] = [];
+        if (cambios.cantidad !== undefined && cambios.cantidad !== previo.cantidad) partes.push(`cantidad ${textoCantidad(previo.cantidad, previo.unidad)} → ${textoCantidad(cambios.cantidad as number, (cambios.unidad as string | null) ?? previo.unidad)}`);
+        else if (cambios.unidad !== undefined && cambios.unidad !== previo.unidad) partes.push(`unidad → ${cambios.unidad ?? "sin unidad"}`);
+        if (cambios.sucursal !== undefined && cambios.sucursal !== previo.sucursal) partes.push(`pasó a ${nombreSucursal(cambios.sucursal as Item["sucursal"])}`);
+        if (cambios.estado === "sin_stock" && previo.estado !== "sin_stock") partes.push("no había stock");
+        if (previo.estado === "sin_stock" && cambios.estado && cambios.estado !== "sin_stock") partes.push("vuelve a pendientes");
+        for (const k of ["nombre", "marca", "presentacion", "observaciones"] as const) {
+          if (cambios[k] !== undefined && cambios[k] !== previo[k]) partes.push(`${k === "presentacion" ? "tamaño" : k === "observaciones" ? "nota" : k} → ${cambios[k] ?? "(vacío)"}`);
+        }
+        if (cambios.unidades_por_bulto !== undefined && cambios.unidades_por_bulto !== previo.unidades_por_bulto) partes.push(`unidades por ${previo.unidad ?? "bulto"} → ${cambios.unidades_por_bulto ?? "sin dato"}`);
+        if (partes.length) await registrarMovimiento(op, rol, por, "cambio", { id: d.id, sucursal: (cambios.sucursal as Item["sucursal"]) ?? previo.sucursal }, `Cambió ${nombreItem(previo)}: ${partes.join(", ")}`);
+      }
       return;
     }
     case "item.sumar": {
       // idempotente (op.id) y sin mezclar unidades
-      chequear(await s.rpc("compras_item_sumar", { p_id: op.datos.id, p_delta: op.datos.delta, p_op_id: op.id, p_unidad: normalizarUnidad(op.datos.unidad) }));
+      const antes = await s.from("compras_items").select(COLS_ITEM).eq("id", op.datos.id).maybeSingle();
+      const r = chequear(await s.rpc("compras_item_sumar", { p_id: op.datos.id, p_delta: op.datos.delta, p_op_id: op.id, p_unidad: normalizarUnidad(op.datos.unidad) }));
+      if (r === "ok" && antes.data) {
+        const it = normItem(antes.data);
+        await s.from("compras_items").update({ cambiado_por: por }).eq("id", it.id);
+        const d = op.datos.delta;
+        await registrarMovimiento(op, rol, por, d > 0 ? "sumo" : "resto", it, `${d > 0 ? "Sumó" : "Restó"} ${textoCantidad(Math.abs(d), it.unidad)} ${d > 0 ? "a" : "de"} ${nombreItem(it)} (queda en ${textoCantidad(Math.max(it.cantidad + d, 0), it.unidad)})`);
+      }
       return;
     }
     case "item.borrar": {
-      const r = await s.from("compras_items").select("cantidad_comprada").eq("id", op.datos.id).maybeSingle();
+      const r = await s.from("compras_items").select(COLS_ITEM).eq("id", op.datos.id).maybeSingle();
       if (!r.data) return;
+      const it = normItem(r.data);
+      const detalle = `Sacó ${textoCantidad(it.cantidad, it.unidad, it.unidades_por_bulto)} ${nombreItem(it)} de la lista`;
       if (Number(r.data.cantidad_comprada) > 0) {
         if (rol === "dueno") throw new Error("Ya se compró una parte: no se puede borrar");
         // el comprador lo saca de la lista sin perder el historial
-        chequear(await s.from("compras_items").update({ archivado_at: new Date().toISOString() }).eq("id", op.datos.id));
+        chequear(await s.from("compras_items").update({ archivado_at: new Date().toISOString(), cambiado_por: por }).eq("id", op.datos.id));
+        await registrarMovimiento(op, rol, por, "saco", it, detalle);
         return;
       }
       chequear(await s.from("compras_items").delete().eq("id", op.datos.id));
+      await registrarMovimiento(op, rol, por, "saco", it, detalle);
       return;
     }
     case "proveedor.upsert": {
@@ -513,6 +555,11 @@ export async function preciosEnRango(desde: string, hasta: string, proveedor_id?
   let q = s.from("compras_precios").select(COLS_PRECIO).gte("fecha", desde).lt("fecha", hasta).eq("anulado", false).order("fecha", { ascending: false }).limit(10000);
   if (proveedor_id) q = q.eq("proveedor_id", proveedor_id);
   return (chequear(await q) ?? []).map(normPrecio);
+}
+
+export async function listarMovimientos(limite = 300): Promise<Movimiento[]> {
+  const r = await db().from("compras_movimientos").select("id,fecha,por,accion,sucursal,detalle").order("fecha", { ascending: false }).limit(limite);
+  return chequear(r) as Movimiento[];
 }
 
 export async function listarJornadas() {

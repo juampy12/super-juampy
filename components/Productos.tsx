@@ -220,6 +220,7 @@ export function EditarItem({ item, onCerrar, extra }: { item: Item; onCerrar: ()
         </Boton>
       }
     >
+      {(item.anotado_por || item.cambiado_por) && <QuienAnoto item={item} className="mb-2 !text-base" />}
       {extra}
       <Etiqueta>Cantidad</Etiqueta>
       <Contador valor={cantidad} onCambio={setCantidad} />
@@ -280,5 +281,17 @@ function CampoContenido({ unidad, valor, onCambio }: { unidad: string | null; va
         <CampoNumero valor={valor} onCambio={onCambio} placeholder="Ej: 12" />
       </div>
     </div>
+  );
+}
+
+/** "Anotó Daya · 9:40" (y quién lo cambió, si fue otra persona). */
+export function QuienAnoto({ item, className }: { item: Item; className?: string }) {
+  if (!item.anotado_por && !item.cambiado_por) return null;
+  const hora = (iso: string) => new Date(iso).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+  return (
+    <span className={cx("block text-sm text-gray-500", className)}>
+      {item.anotado_por && `Anotó ${item.anotado_por}${item.created_at ? ` · ${hora(item.created_at)}` : ""}`}
+      {item.cambiado_por && item.cambiado_por !== item.anotado_por && `${item.anotado_por ? " · " : ""}Cambió ${item.cambiado_por}`}
+    </span>
   );
 }
