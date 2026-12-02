@@ -471,6 +471,7 @@ export function resumirJornada(args: {
       variacion_pct: v.pct,
       diferencia_comparable: difComparable,
       tendencia: v.tendencia,
+      no_comparable: !!v.no_comparable,
       mejor_otro,
     });
   }

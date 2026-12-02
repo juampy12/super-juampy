@@ -244,7 +244,7 @@ export async function aplicarOps(rol: Rol, crudas: unknown[]): Promise<Resultado
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // Errores de datos (constraint, check) se descartan; errores de red se reintentan.
-      const definitivo = /violates|invalid|inválid|no se|not found|null value/i.test(msg);
+      const definitivo = /violates|invalid|inválid|no se|not found|null value|distinta|permiso|ya existe/i.test(msg);
       resultados.push({ id, ok: false, error: msg, descartar: definitivo });
       if (!definitivo) break; // mantener el orden: no seguir si falló algo transitorio
     }

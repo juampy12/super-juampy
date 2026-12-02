@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {
+  baseComparable,
   compararProveedores,
   etiquetaUnidad,
   historialProducto,
@@ -140,9 +141,11 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
   const pagados = validos.filter((p) => p.tipo !== "consulta");
   const comparador = compararProveedores(todos, productoId);
   // el gráfico usa solo precios pagados y comparables entre sí
-  const unitario = pagados.length > 0 && pagados.every((p) => p.costo_unitario != null) && new Set(pagados.map((p) => `${p.unidad}|${p.unidades_por_bulto}`)).size > 1;
-  const mismaPres = pagados.filter((p) => `${p.unidad}|${p.unidades_por_bulto}` === `${pagados[0]?.unidad}|${pagados[0]?.unidades_por_bulto}`);
-  const serie = unitario ? pagados : mismaPres;
+  // solo se grafican precios que se pueden comparar con el más reciente (nunca bultos de contenido desconocido)
+  const ref = pagados[0];
+  const comparables = ref ? pagados.filter((p) => p === ref || baseComparable(ref, p) !== null) : [];
+  const unitario = comparables.some((p) => ref && p !== ref && baseComparable(ref, p) === "unidad");
+  const serie = comparables.length > 1 ? comparables : [];
   const puntos = serie.map((p) => ({ fecha: p.fecha, valor: unitario ? (p.costo_unitario as number) : p.precio_neto, proveedor: nombresProv.get(p.proveedor_id) ?? "" }));
 
   return (
@@ -183,6 +186,11 @@ export function DetalleProducto({ producto, productoId, onCerrar }: { producto?:
             <p className="mt-1 text-sm text-gray-500">Cada precio muestra su fecha: un precio viejo puede no ser el actual.</p>
           </section>
 
+          {pagados.length > 1 && serie.length < 2 ? (
+            <p className="rounded-2xl bg-gray-100 p-4 text-center text-gray-600">
+              No se grafica: las compras no se pueden comparar entre sí (presentación distinta o falta cargar cuántas unidades trae el bulto).
+            </p>
+          ) : null}
           <GraficoPrecios puntos={puntos} etiqueta={unitario ? "Costo por unidad pagado a lo largo del tiempo" : `Precio pagado por ${pagados[0]?.unidad ?? "unidad"} a lo largo del tiempo`} />
 
           <section>

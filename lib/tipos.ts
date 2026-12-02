@@ -85,6 +85,8 @@ export interface ResumenProductoJornada {
   diferencia_comparable: number | null;
   /** Variación contra la compra anterior en el MISMO proveedor. */
   tendencia: "sube" | "baja" | "igual" | "nuevo";
+  /** Había compra anterior en ese mayorista pero no se puede comparar (contenido desconocido u otra presentación). */
+  no_comparable?: boolean;
   /** Mejor precio conocido en OTRO proveedor (pagado o consultado), si es comparable. */
   mejor_otro?: { proveedor: string; valor: number; fecha: string; tipo: "compra" | "consulta"; diferencia_pct: number | null } | null;
 }

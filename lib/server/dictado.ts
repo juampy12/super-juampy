@@ -49,6 +49,9 @@ REGLAS IMPORTANTES
 8. Nombre: genérico y con mayúscula inicial ("Azúcar", "Aceite", "Harina", "Yerba", "Fideos"). Si el producto ES la marca (Coca-Cola, Sprite, Fernet Branca), nombre = la marca y marca = la marca.
 9. Observaciones solo si dijo algo extra ("si no hay, traer de la otra", "que estén frías").
 10. Si no se entiende nada o no habla de mercadería: acciones = [] y aviso con una frase corta.
+12. NO OMITAS NADA: cada producto o cambio mencionado es UNA acción, en el mismo orden en que se dijo, aunque se repita el producto.
+    Si el mismo producto aparece en unidades distintas (ej: "tres botellas más de Coca" y Coca está anotada en cajas), van como acciones separadas
+    con su propia unidad (sumar con unidad "botella"); nunca conviertas ni juntes unidades distintas.
 11. Ignorá muletillas ("este", "eh", "bueno", "anotame", "poneme").`;
 
 function contexto(lista: Item[], catalogo: Producto[]) {

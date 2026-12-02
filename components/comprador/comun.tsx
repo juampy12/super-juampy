@@ -85,7 +85,7 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
                   <IndicadorVariacion
                     compacto
                     textoNuevo="Primera compra en este mayorista"
-                    v={{ tendencia: p.tendencia, pct: p.variacion_pct, diferencia: null, base: null, anterior: p.precio_anterior != null ? ({} as Precio) : null, valor_anterior: p.precio_anterior, valor_actual: p.precio_neto } as Variacion}
+                    v={{ tendencia: p.tendencia, no_comparable: p.no_comparable, pct: p.variacion_pct, diferencia: null, base: null, anterior: p.precio_anterior != null || p.no_comparable ? ({} as Precio) : null, valor_anterior: p.precio_anterior, valor_actual: p.precio_neto } as Variacion}
                   />
                   {p.diferencia_comparable != null && p.diferencia_comparable !== 0 && (
                     <span className="ml-2 text-sm text-gray-600">
@@ -131,7 +131,7 @@ export function VistaResumen({ r, jornadaId, enCurso }: { r: ResumenJornada; jor
 
 /** Gráfico simple de evolución de precios (SVG, sin librerías). */
 export function GraficoPrecios({ puntos, etiqueta }: { puntos: { fecha: string; valor: number; proveedor: string }[]; etiqueta: string }) {
-  if (puntos.length < 2) return <p className="rounded-2xl bg-gray-100 p-4 text-center text-gray-600">Hace falta más de una compra para ver la evolución.</p>;
+  if (puntos.length < 2) return null;
   const ordenados = [...puntos].sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
   const W = 340;
   const H = 170;
