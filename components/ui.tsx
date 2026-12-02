@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { etiquetaUnidad, numero, parseNumeroAR, pesos, porcentaje, UNIDADES_PRINCIPALES, type Variacion } from "@/lib/calculos";
 import { descartarError, reintentarError, useApp } from "@/lib/cliente/store";
 import { textoParaWhatsApp } from "@/lib/lista";
@@ -43,8 +43,11 @@ export function Boton({
 }
 
 export function Hoja({ abierta, onCerrar, titulo, children, pie }: { abierta: boolean; onCerrar: () => void; titulo: ReactNode; children: ReactNode; pie?: ReactNode }) {
+  // El mismo toque que abre la hoja no la tiene que cerrar (algunos celulares mandan un "clic fantasma" al fondo).
+  const abiertaDesde = useRef(0);
   useEffect(() => {
     if (!abierta) return;
+    abiertaDesde.current = Date.now();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -53,7 +56,12 @@ export function Hoja({ abierta, onCerrar, titulo, children, pie }: { abierta: bo
   }, [abierta]);
   if (!abierta) return null;
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50" onClick={onCerrar}>
+    <div
+      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && abiertaDesde.current > 0 && Date.now() - abiertaDesde.current > 500) onCerrar();
+      }}
+    >
       <div
         className="mx-auto flex max-h-[94dvh] w-full max-w-xl flex-col rounded-t-3xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
