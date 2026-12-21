@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { cashOfSale } from "@/lib/closureMath";
 import {
   forbidCashierRegisterMismatch,
   forbidCashierStoreMismatch,
@@ -199,11 +200,12 @@ export async function GET(req: NextRequest) {
         hourlyMap[hourKey].total += saleTotal;
 
         if (method === "efectivo") {
-          const cash = safeNumber(breakdown?.cash ?? p?.total_paid ?? saleTotal);
-          methodTotals.efectivo += cash;
-          cashIn += cash;
-          totalChange += change;
-          ticketCash = cash;
+          // A3: mismo cálculo que el cierre guardado (lib/closureMath.ts).
+          const c = cashOfSale(row);
+          methodTotals.efectivo += c.cashIn;
+          cashIn += c.cashIn;
+          totalChange += c.change;
+          ticketCash = c.cashIn;
         } else if (method === "debito") {
           const paid = safeNumber(breakdown?.debit ?? p?.total_paid ?? saleTotal);
           methodTotals.debito += paid;
@@ -227,14 +229,15 @@ export async function GET(req: NextRequest) {
           const mp = safeNumber(breakdown.mp ?? 0);
           const account = safeNumber(breakdown.cuenta_corriente ?? breakdown.account ?? 0);
 
+          const c = cashOfSale(row);
           methodTotals.efectivo += cash;
           methodTotals.debito += debit;
           methodTotals.credito += credit;
           methodTotals.mp += mp;
           methodTotals.account += account;
 
-          cashIn += cash;
-          totalChange += change;
+          cashIn += c.cashIn;
+          totalChange += c.change;
 
           ticketCash = cash;
           ticketDebit = debit;
