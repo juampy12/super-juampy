@@ -12,6 +12,7 @@ import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCa
 import { useOnlineSync } from "@/lib/useOnlineSync";
 import { getHolds, saveHold, removeHold, toHoldItem, fromHoldItem, type Hold } from "@/app/ventas/lib/hold";
 import { collectRemovedLines, restoreRemovedLines, type RemovedLine } from "@/app/ventas/lib/cartUndo";
+import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
 
 type Store = { id: string; name: string };
 
@@ -88,6 +89,7 @@ function cartItemForConfirm(it: CartItem): {
   name: string;
   qty: number;
   unit_price: number;
+  base_unit_price?: number;
   source?: "scale_barcode";
 } {
   const isWeighted = Boolean(it.is_weighted);
@@ -98,6 +100,7 @@ function cartItemForConfirm(it: CartItem): {
     name: it.name,
     qty: isWeighted && !isScaleBarcode ? it.qty / 1000 : it.qty,
     unit_price: it.unit_price,
+    base_unit_price: it.base_unit_price ?? it.unit_price,
     source: isScaleBarcode ? "scale_barcode" : undefined,
   };
 }
@@ -1261,6 +1264,15 @@ if (opts?.autoAddFirst && ordered.length >= 1) {
   function addToCartMaybeWeighted(p: ProductRow) {
     const isWeighted = Boolean((p as any).is_weighted);
 
+    // A2: un producto sin precio de lista no entra al carrito (en vivo u
+    // offline). El servidor igual lo rechaza si llegara por otro camino.
+    if (isUnpricedLine({ base_unit_price: Number(p.price ?? 0) })) {
+      toast.error(unpricedMessage([p.name]));
+      playBeep(220, 180, 0.2);
+      setTimeout(() => searchInputRef.current?.focus(), 0);
+      return;
+    }
+
     if (isWeighted) {
       setWeightModal({
         productName: p.name,
@@ -1300,6 +1312,10 @@ if (opts?.autoAddFirst && ordered.length >= 1) {
   }
 
   function addToCart(p: ProductRow) {
+    if (isUnpricedLine({ base_unit_price: Number(p.price ?? 0) })) {
+      toast.error(unpricedMessage([p.name]));
+      return;
+    }
     const isNxm = p.offer_type === "nxm" && Boolean(p.qty_buy) && Boolean(p.qty_pay);
     const isSecondUnitPct = p.offer_type === "second_unit_pct" && Boolean(p.qty_buy) && Boolean(p.offer_value);
     const basePrice = Number(p.price ?? 0);

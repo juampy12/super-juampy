@@ -7,6 +7,7 @@ import {
   unauthorized,
 } from "@/lib/session";
 import { classifyDbError } from "@/lib/posConfirmErrors";
+import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
 
 type InItem = {
   product_id?: string;
@@ -353,7 +354,7 @@ export async function POST(req: Request) {
     const [{ data: prods, error: prodErr }, { data: offerRows }] = await Promise.all([
       supabaseAdmin
         .from("products")
-        .select("id, price, active, is_weighted")
+        .select("id, name, price, active, is_weighted")
         .in("id", productIds),
       supabaseAdmin
         .from("product_offers")
@@ -409,7 +410,7 @@ export async function POST(req: Request) {
       return basePrice;
     };
 
-    const productMap = new Map<string, { price: number; is_weighted: boolean }>();
+    const productMap = new Map<string, { price: number; list_price: number; name: string; is_weighted: boolean }>();
     for (const p of prods ?? []) {
       if (!p.active) {
         return NextResponse.json(
@@ -419,6 +420,8 @@ export async function POST(req: Request) {
       }
       productMap.set(String(p.id), {
         price: effectivePrice(toNum(p.price, 0), String(p.id)),
+        list_price: toNum(p.price, 0),
+        name: String(p.name ?? ""),
         is_weighted: Boolean(p.is_weighted),
       });
     }
@@ -430,6 +433,22 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
+    }
+
+    // A2: ninguna línea (que no sea de balanza) puede venderse si el producto
+    // no tiene precio de lista. Vale igual para ventas en vivo y para ventas
+    // offline que se re-sincronizan: 422 = rechazo permanente, la cola offline
+    // la manda a "Ventas con error" para revisión, nunca se descarta sola.
+    const unpriced: string[] = [];
+    for (const it of items) {
+      const product = productMap.get(it.product_id)!;
+      if (isUnpricedLine({ base_unit_price: product.list_price, source: it.source })) {
+        const name = product.name || "Producto sin nombre";
+        if (!unpriced.includes(name)) unpriced.push(name);
+      }
+    }
+    if (unpriced.length > 0) {
+      return NextResponse.json({ error: unpricedMessage(unpriced), unpriced }, { status: 422 });
     }
 
     const finalItems: Array<{

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchWithTimeout, FetchTimeoutError } from "@/lib/fetchWithTimeout";
+import { unpricedNames, unpricedMessage } from "@/lib/unpricedItems";
 
 // Tope para confirmar una venta en vivo. Una confirmación normal tarda <2s y
 // un arranque en frío de Vercel 3-5s; pasado esto la venta va a la cola
@@ -13,6 +14,8 @@ type ConfirmItem = {
   name: string;
   qty: number;
   unit_price: number;
+  /** Precio de lista (A2: una línea sin precio de lista no se puede vender). */
+  base_unit_price?: number;
   source?: "scale_barcode";
 };
 
@@ -93,6 +96,10 @@ export default function ConfirmSaleButton({
     if (!storeId) { alert("Falta sucursal. Elegí una sucursal antes de confirmar."); return; }
     if (!registerId) { alert("Falta caja. Elegí Caja 1 / Caja 2 antes de confirmar."); return; }
     if (!payment) { alert("Falta información de pago."); return; }
+    // A2: corta antes de elegir camino (en vivo u offline), así una venta con
+    // un producto sin precio nunca llega al servidor ni a la cola offline.
+    const sinPrecio = unpricedNames(items);
+    if (sinPrecio.length > 0) { alert(unpricedMessage(sinPrecio)); return; }
     if ((payment.method === "efectivo" || payment.method === "mixto") && payment.total_paid < total) {
       alert(`El monto pagado ($${payment.total_paid}) es menor que el total ($${total}).`);
       return;
@@ -102,6 +109,7 @@ export default function ConfirmSaleButton({
 
   async function confirmar() {
     if (inFlightRef.current) return;
+    if (unpricedNames(items).length > 0) { setShowModal(false); return; }
     inFlightRef.current = true;
     setShowModal(false);
     setLoading(true);
