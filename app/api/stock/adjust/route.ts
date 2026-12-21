@@ -1,11 +1,22 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
+import { isBlocked, recordFailure, resetFailures } from "@/lib/rateLimiter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Change = { product_id: string; stock: number };
+
+function getIp(req: Request): string {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
+    req.headers.get("x-real-ip") ??
+    "unknown"
+  );
+}
+
+const TOO_MANY = "Demasiados intentos fallidos. Intentá en 15 minutos.";
 
 export async function POST(req: Request) {
   try {
@@ -46,6 +57,48 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    // A1: modificar stock requiere supervisor. Un cajero solo puede hacerlo con
+    // la autorización de un supervisor (código + PIN), validada acá contra
+    // verify_employee_pin — nunca se confía en un rol que mande el navegador.
+    let authorizedBy: { id: string; code: string; name: string | null } | null = null;
+    if (isSupervisor(session)) {
+      authorizedBy = { id: session.employee_id, code: "", name: null };
+    } else {
+      const supervisorCode = String(body?.supervisor_code ?? "").trim();
+      const supervisorPin = String(body?.supervisor_pin ?? "").trim();
+      if (!supervisorCode || !supervisorPin) {
+        return forbidden("Modificar stock requiere autorización de un supervisor (código y PIN).");
+      }
+
+      const ip = getIp(req);
+      if (isBlocked(ip)) {
+        return NextResponse.json({ ok: false, error: TOO_MANY }, { status: 429 });
+      }
+
+      const { data: supData, error: supErr } = await supabaseAdmin.rpc("verify_employee_pin", {
+        p_code: supervisorCode,
+        p_pin: supervisorPin,
+      });
+      if (supErr) {
+        console.error("Error validando supervisor en stock/adjust:", supErr);
+        return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
+      }
+      const sup = Array.isArray(supData) ? supData[0] : null;
+      if (!sup?.employee_id || sup.role !== "supervisor") {
+        const { blocked } = recordFailure(ip);
+        if (blocked) return NextResponse.json({ ok: false, error: TOO_MANY }, { status: 429 });
+        return NextResponse.json(
+          { ok: false, error: "Código o PIN de supervisor incorrecto" },
+          { status: 401 }
+        );
+      }
+      resetFailures(ip);
+      authorizedBy = { id: String(sup.employee_id), code: supervisorCode, name: sup.name ?? null };
+    }
+    const auditNote =
+      `Hecho por empleado ${session.employee_id} (${session.role})` +
+      (isSupervisor(session) ? "" : `. Autorizó supervisor ${authorizedBy.code}${authorizedBy.name ? ` (${authorizedBy.name})` : ""}`);
 
     // 1) Leer todos los stocks actuales en una sola query (elimina N SELECTs)
     const productIds = changes.map((c) => c.product_id);
@@ -110,7 +163,7 @@ export async function POST(req: Request) {
           qty_delta: item.delta,
           delta: item.delta,
           reason,
-          note: null,
+          note: auditNote,
           created_at: now,
         }))
       );

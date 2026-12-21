@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { getPosEmployee } from "@/lib/posSession";
 
 type Store = { id: string; name: string };
 type Supplier = { id: string; name: string };
@@ -37,6 +38,11 @@ export default function StockPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A1: un cajero necesita código + PIN de supervisor para guardar stock.
+  // El servidor es quien valida; esto solo junta los datos.
+  const [authOpen, setAuthOpen] = useState(false);
+  const [supCode, setSupCode] = useState("");
+  const [supPin, setSupPin] = useState("");
 
   // paginación (client-side: rows trae el set completo, all:true)
   const pageSize = 200;
@@ -284,7 +290,22 @@ export default function StockPage() {
     return { up, down };
   }, [changes]);
 
-  async function saveAll() {
+  function requestSave() {
+    if (!storeId) return;
+    if (changesCount === 0) {
+      alert("No hay cambios para guardar.");
+      return;
+    }
+    if (getPosEmployee()?.role === "supervisor") {
+      void saveAll();
+      return;
+    }
+    setSupCode("");
+    setSupPin("");
+    setAuthOpen(true);
+  }
+
+  async function saveAll(supervisor?: { code: string; pin: string }) {
     if (!storeId) return;
     if (changesCount === 0) {
       alert("No hay cambios para guardar.");
@@ -309,6 +330,7 @@ export default function StockPage() {
           store_id: storeIdSnap,
           reason: "Ajuste manual (Inventario)",
           changes: changes.map((c) => ({ product_id: c.id, stock: c.next })),
+          ...(supervisor ? { supervisor_code: supervisor.code, supervisor_pin: supervisor.pin } : {}),
         }),
       });
 
@@ -414,7 +436,7 @@ export default function StockPage() {
 
           <button
             className="px-3 py-2 rounded-lg bg-black text-white hover:opacity-90 disabled:opacity-50"
-            onClick={saveAll}
+            onClick={requestSave}
             disabled={saving || loading || changesCount === 0 || !storeId}
           >
             {saving ? "Guardando..." : `Guardar (${changesCount})`}
@@ -738,6 +760,31 @@ export default function StockPage() {
           </div>
         </div>
       </div>
+      {authOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="stock-auth-title">
+          <form
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const code = supCode.trim();
+              const pin = supPin.trim();
+              if (!code || !pin) return;
+              setAuthOpen(false);
+              setSupPin("");
+              void saveAll({ code, pin });
+            }}
+          >
+            <h2 id="stock-auth-title" className="text-lg font-semibold">Autorización de supervisor</h2>
+            <p className="text-sm text-gray-600">Modificar el stock requiere que un supervisor ingrese su código y PIN.</p>
+            <input className="w-full rounded-lg border px-3 py-2" placeholder="Código de supervisor" autoComplete="off" value={supCode} onChange={(e) => setSupCode(e.target.value)} autoFocus />
+            <input className="w-full rounded-lg border px-3 py-2" placeholder="PIN" type="password" inputMode="numeric" autoComplete="off" value={supPin} onChange={(e) => setSupPin(e.target.value)} />
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className="px-3 py-2 rounded-lg border" onClick={() => { setAuthOpen(false); setSupPin(""); }}>Cancelar</button>
+              <button type="submit" className="px-3 py-2 rounded-lg bg-black text-white disabled:opacity-50" disabled={!supCode.trim() || !supPin.trim()}>Autorizar y guardar</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
