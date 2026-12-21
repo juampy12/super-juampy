@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import nextPlugin from "@next/eslint-plugin-next";
+import reactHooks from "eslint-plugin-react-hooks";
 
 /**
  * Flat config único (ESLint v9).
@@ -10,8 +11,11 @@ import nextPlugin from "@next/eslint-plugin-next";
  * - Override para rutas API (apagamos no-explicit-any por ahora)
  */
 export default [
+  // Ignores GLOBALES: en flat config solo son globales si el objeto no tiene
+  // otras claves (antes estaban junto a `files` y no se aplicaban, así que se
+  // analizaba el build de .next/). Incluye lo que tenía el viejo .eslintignore,
+  // que ESLint 9 ya no lee.
   {
-    files: ["**/*.{js,jsx,ts,tsx}"],
     ignores: [
       "node_modules/**",
       ".next/**",
@@ -19,8 +23,24 @@ export default [
       "out/**",
       "coverage/**",
       "build/**",
-      "tsconfig.tsbuildinfo"
+      "tsconfig.tsbuildinfo",
+      ".health/**",
+      "**/.backup-*/**",
+      "public/sw.js",
+      "*.config.{js,mjs,cjs,mts,ts}",
     ],
+  },
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+  },
+
+  // Plugin de React Hooks registrado (sin activar reglas nuevas) para que los
+  // comentarios `eslint-disable ... react-hooks/exhaustive-deps` que ya hay en
+  // el código se resuelvan en vez de dar "Definition for rule ... not found".
+  {
+    plugins: {
+      "react-hooks": reactHooks,
+    },
   },
 
   // Recomendadas de JS
