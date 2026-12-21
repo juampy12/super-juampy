@@ -37,7 +37,7 @@ export async function fetchAllPages<T>(
   const all: T[] = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await build().range(offset, offset + pageSize - 1);
-    if (error) throw error;
+    if (error) throw error instanceof Error ? error : new Error(JSON.stringify(error));
     const rows = (Array.isArray(data) ? data : []) as T[];
     all.push(...rows);
     if (rows.length < pageSize) break;

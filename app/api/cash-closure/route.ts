@@ -182,9 +182,9 @@ export async function GET(req: NextRequest) {
       const isConfirmed = row.status === "confirmed";
 
       const p: Payment | null = row.payment ?? null;
-      const method = (p?.method ?? "desconocido") as string;
+      const method = p?.method ?? "desconocido";
       const change = safeNumber(p?.change ?? 0);
-      const breakdown = (p?.breakdown ?? {}) as PaymentBreakdown;
+      const breakdown: PaymentBreakdown = p?.breakdown ?? {};
 
       let ticketCash = 0;
       let ticketDebit = 0;
