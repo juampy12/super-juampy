@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await --
+   Mocks mínimos de Supabase y de la sesión para probar la ruta sin red: el
+   tipado estricto de estos dobles de prueba no aporta. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A1: un cajero no puede modificar stock sin autorización de supervisor.

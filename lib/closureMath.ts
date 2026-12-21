@@ -42,7 +42,7 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 export function cashOfSale(row: ClosureSaleRow): { cashIn: number; change: number; net: number } {
   const p = row.payment ?? null;
   const method = String(p?.method ?? "");
-  const bd = (p?.breakdown ?? {}) as Record<string, unknown>;
+  const bd: Record<string, unknown> = p?.breakdown ?? {};
   const saleTotal = safeNum(row.total);
 
   let cashIn = 0;
@@ -85,7 +85,7 @@ export function accumulateClosureTotals(rows: ClosureSaleRow[]): ClosureTotals {
 
     const p = row.payment ?? null;
     const method = String(p?.method ?? "");
-    const bd = (p?.breakdown ?? {}) as Record<string, unknown>;
+    const bd: Record<string, unknown> = p?.breakdown ?? {};
     const paid = safeNum(p?.total_paid ?? saleTotal);
 
     if (method === "efectivo") {

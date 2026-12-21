@@ -65,8 +65,10 @@ export async function POST(req: Request) {
     if (isSupervisor(session)) {
       authorizedBy = { id: session.employee_id, code: "", name: null };
     } else {
-      const supervisorCode = String(body?.supervisor_code ?? "").trim();
-      const supervisorPin = String(body?.supervisor_pin ?? "").trim();
+      const auth = (body ?? {}) as { supervisor_code?: unknown; supervisor_pin?: unknown };
+      const asText = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
+      const supervisorCode = asText(auth.supervisor_code);
+      const supervisorPin = asText(auth.supervisor_pin);
       if (!supervisorCode || !supervisorPin) {
         return forbidden("Modificar stock requiere autorización de un supervisor (código y PIN).");
       }
@@ -76,15 +78,18 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: TOO_MANY }, { status: 429 });
       }
 
-      const { data: supData, error: supErr } = await supabaseAdmin.rpc("verify_employee_pin", {
+      type VerifiedEmployee = { employee_id?: string; role?: string; name?: string | null };
+      const verify = (await supabaseAdmin.rpc("verify_employee_pin", {
         p_code: supervisorCode,
         p_pin: supervisorPin,
-      });
+      })) as { data: VerifiedEmployee[] | null; error: unknown };
+      const supData = verify.data;
+      const supErr = verify.error;
       if (supErr) {
         console.error("Error validando supervisor en stock/adjust:", supErr);
         return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
       }
-      const sup = Array.isArray(supData) ? supData[0] : null;
+      const sup: VerifiedEmployee | null = Array.isArray(supData) ? (supData[0] ?? null) : null;
       if (!sup?.employee_id || sup.role !== "supervisor") {
         const { blocked } = recordFailure(ip);
         if (blocked) return NextResponse.json({ ok: false, error: TOO_MANY }, { status: 429 });
@@ -94,7 +99,7 @@ export async function POST(req: Request) {
         );
       }
       resetFailures(ip);
-      authorizedBy = { id: String(sup.employee_id), code: supervisorCode, name: sup.name ?? null };
+      authorizedBy = { id: sup.employee_id, code: supervisorCode, name: sup.name ?? null };
     }
     const auditNote =
       `Hecho por empleado ${session.employee_id} (${session.role})` +

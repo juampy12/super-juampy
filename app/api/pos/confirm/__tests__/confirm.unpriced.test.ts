@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/require-await --
+   Mocks mínimos de Supabase y de la sesión para probar la ruta sin red: el
+   tipado estricto de estos dobles de prueba no aporta. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A2: /api/pos/confirm rechaza líneas sin precio de lista (en vivo y en
