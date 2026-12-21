@@ -34,6 +34,17 @@
 
 BEGIN;
 
+-- Control previo: solo se aplica sobre la versión revisada de producción
+-- (md5 e573b3399f81df8b9030cd4f52b66819). Si alguien la cambió desde la
+-- revisión, se aborta sin tocar nada.
+DO $pre$
+BEGIN
+  IF md5(pg_get_functiondef('public.register_cash_diff(date,date,uuid)'::regprocedure)) <> 'e573b3399f81df8b9030cd4f52b66819' THEN
+    RAISE EXCEPTION 'register_cash_diff no es la versión revisada (md5 distinto). Migración cancelada.';
+  END IF;
+END
+$pre$;
+
 -- Número seguro desde jsonb, con la misma semántica que safeNum() en TS:
 -- number → valor; string numérica → valor; string vacía/no numérica → 0;
 -- boolean → 1/0; null/objeto/array/ausente → 0.

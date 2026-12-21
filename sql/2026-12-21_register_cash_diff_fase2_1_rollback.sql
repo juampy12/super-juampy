@@ -1,19 +1,22 @@
 -- =============================================================================
 -- REVERSIÓN de sql/2026-12-21_register_cash_diff_fase2_1.sql
 -- Restaura register_cash_diff EXACTAMENTE como está hoy en producción
--- (md5 de pg_get_functiondef = e573b3399f81df8b9030cd4f52b66819, verificado
--- por consulta de solo lectura el 21/12/2026), deja sus permisos como hoy
+-- (md5(pg_get_functiondef) = e573b3399f81df8b9030cd4f52b66819, verificado por
+-- consulta de solo lectura el 21/12/2026), deja sus permisos como hoy
 -- ({postgres=X, service_role=X}) y elimina las funciones auxiliares nuevas.
 -- No toca tablas ni datos.
+--
+-- El cuerpo original en producción usa saltos de línea CRLF. Para que este
+-- archivo funcione igual aunque git/editores conviertan los finales de línea,
+-- el cuerpo se guarda con LF y se reconvierte a CRLF al ejecutar. Al final se
+-- verifica el md5: si no coincide, la transacción entera se revierte.
 -- =============================================================================
 
 BEGIN;
 
-CREATE OR REPLACE FUNCTION public.register_cash_diff(p_date_from date, p_date_to date, p_store_id uuid DEFAULT NULL::uuid)
- RETURNS TABLE(day date, store_id uuid, store_name text, register_id uuid, register_name text, expected_cash numeric, expected_debit numeric, expected_credit numeric, expected_mp numeric, expected_cuenta_corriente numeric, expected_mixto numeric, declared_cash numeric, declared_debit numeric, declared_credit numeric, declared_mp numeric, declared_cuenta_corriente numeric, declared_mixto numeric, diff_cash numeric, diff_debit numeric, diff_credit numeric, diff_mp numeric, diff_cuenta_corriente numeric, diff_mixto numeric, diff_total numeric, abs_diff_total numeric, risk_level text, reasons text[])
- LANGUAGE sql
- STABLE
-AS $function$
+DO $do$
+DECLARE
+  v_body text := $body$
   with sales_by_day as (
     select
       (s.created_at at time zone 'America/Argentina/Cordoba')::date as day,
@@ -170,16 +173,28 @@ AS $function$
            + (j.declared_cuenta_corriente - j.expected_cuenta_corriente)
            + (j.declared_mixto - j.expected_mixto)
            ), 0) desc;
-$function$
+$body$;
+BEGIN
+  EXECUTE 'CREATE OR REPLACE FUNCTION public.register_cash_diff(p_date_from date, p_date_to date, p_store_id uuid DEFAULT NULL::uuid)'
+    || ' RETURNS TABLE(day date, store_id uuid, store_name text, register_id uuid, register_name text, expected_cash numeric, expected_debit numeric, expected_credit numeric, expected_mp numeric, expected_cuenta_corriente numeric, expected_mixto numeric, declared_cash numeric, declared_debit numeric, declared_credit numeric, declared_mp numeric, declared_cuenta_corriente numeric, declared_mixto numeric, diff_cash numeric, diff_debit numeric, diff_credit numeric, diff_mp numeric, diff_cuenta_corriente numeric, diff_mixto numeric, diff_total numeric, abs_diff_total numeric, risk_level text, reasons text[])'
+    || ' LANGUAGE sql STABLE AS '
+    || quote_literal(replace(replace(v_body, E'\r\n', E'\n'), E'\n', E'\r\n'));
+END
+$do$;
 
-;
-
--- La versión original no fija search_path: CREATE OR REPLACE con la definición
--- de arriba quita el SET que había agregado la migración.
 REVOKE ALL ON FUNCTION public.register_cash_diff(date, date, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.register_cash_diff(date, date, uuid) TO service_role;
 
 DROP FUNCTION IF EXISTS public.closure_payment_amounts(jsonb, numeric);
 DROP FUNCTION IF EXISTS public.closure_num(jsonb);
+
+-- Control: la función restaurada debe ser byte a byte la de producción.
+DO $chk$
+BEGIN
+  IF md5(pg_get_functiondef('public.register_cash_diff(date,date,uuid)'::regprocedure)) <> 'e573b3399f81df8b9030cd4f52b66819' THEN
+    RAISE EXCEPTION 'La reversión no reprodujo la definición original (md5 distinto). Se revierte todo.';
+  END IF;
+END
+$chk$;
 
 COMMIT;
