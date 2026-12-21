@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { cashOfSale } from "@/lib/closureMath";
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import {
   forbidCashierRegisterMismatch,
   forbidCashierStoreMismatch,
@@ -117,25 +118,27 @@ export async function GET(req: NextRequest) {
     // 1) Ventas confirmadas + anuladas por sucursal + rango del día Argentina
     //    Las anuladas se incluyen solo para el detalle de tickets; los acumuladores
     //    (totales, métodos, hourly) siguen sumando exclusivamente las confirmadas.
-    let q = supabaseAdmin
-      .from("sales")
-      .select("id, created_at, total, store_id, status, payment, register_id")
-      .in("status", ["confirmed", "anulada"])
-      .eq("store_id", storeId)
-      .gte("created_at", startUtcIso)
-      .lt("created_at", endUtcIso)
-      .order("created_at", { ascending: true });
-
-    if (registerId) q = q.eq("register_id", registerId);
-
-    const { data, error } = await q;
-
-    if (error) {
+    // M6: paginado con orden estable (created_at + id); antes una sola
+    // consulta se cortaba en 1.000 filas y la pantalla no coincidía con el cierre.
+    let rows: SaleRow[];
+    try {
+      rows = await fetchAllPages<SaleRow>(() => {
+        let q = supabaseAdmin
+          .from("sales")
+          .select("id, created_at, total, store_id, status, payment, register_id")
+          .in("status", ["confirmed", "anulada"])
+          .eq("store_id", storeId)
+          .gte("created_at", startUtcIso)
+          .lt("created_at", endUtcIso)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true });
+        if (registerId) q = q.eq("register_id", registerId);
+        return q;
+      });
+    } catch (error) {
       console.error("Supabase error /api/cash-closure:", error);
       throw error;
     }
-
-    const rows: SaleRow[] = (data ?? []) as any;
 
     if (!rows.length) {
       return NextResponse.json({

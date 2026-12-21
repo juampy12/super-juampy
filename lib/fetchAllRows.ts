@@ -25,3 +25,22 @@ export async function fetchAllRows<T>(
   }
   return all;
 }
+
+// M6: paginador genérico para consultas ya armadas. A diferencia de
+// fetchAllRows, recibe una función que construye la consulta completa (con
+// sus filtros y un ORDER BY estable, p. ej. created_at + id) para que las
+// páginas no se pisen ni salteen filas. Corta cuando una página viene corta.
+export async function fetchAllPages<T>(
+  build: () => { range: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }> },
+  pageSize: number = PAGE_SIZE
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await build().range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const rows = (Array.isArray(data) ? data : []) as T[];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
