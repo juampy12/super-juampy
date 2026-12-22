@@ -64,6 +64,9 @@ type ExistingClosure = {
   total_sales: number;
   total_tickets: number;
   total_cash: number;
+  real_cash?: number | null;
+  expected_cash?: number | null;
+  cash_diff?: number | null;
   notes?: string | null;
 };
 
@@ -123,6 +126,8 @@ export default function CashClosurePage() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Fase 2.2: con el turno abierto, el cajero no ve importes (conteo ciego).
+  const [cashHidden, setCashHidden] = useState(false);
 
   const [expandedTicketId, setExpandedTicketId] = useState<string | null>(null);
   const [ticketItemsCache, setTicketItemsCache] = useState<Record<string, SaleItem[]>>({});
@@ -326,6 +331,7 @@ export default function CashClosurePage() {
       }
 
       const data = await res.json();
+      setCashHidden((data as { cash_hidden?: unknown } | null)?.cash_hidden === true);
 
       const rawKpis = data?.kpis ?? {};
       setKpis({
@@ -443,16 +449,32 @@ export default function CashClosurePage() {
         total_mixto: findMethodTotal("mixto"),
       };
 
-      const res = await fetch("/api/cash-closures", {
+      let res = await fetch("/api/cash-closures", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      const json = await res.json().catch(() => null);
+      type PostJson = { error?: string; needs_reason?: boolean } | null;
+      let json = (await res.json().catch(() => null)) as PostJson;
+
+      // Fase 2.2: día sin conteo → solo un supervisor puede cerrarlo, con motivo.
+      if (res.status === 409 && json?.needs_reason) {
+        const reason = window.prompt(`${json.error}\n\nMotivo:`);
+        if (!reason?.trim()) {
+          toast.error("Cierre cancelado: falta el motivo.");
+          return;
+        }
+        res = await fetch("/api/cash-closures", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, reason: reason.trim() }),
+        });
+        json = (await res.json().catch(() => null)) as PostJson;
+      }
 
       if (!res.ok) {
-        toast.error(json?.error ?? "Error al guardar el cierre.");
+        toast.error(json?.error ?? "Error al guardar el cierre.", { duration: 6000 });
         return;
       }
 
@@ -557,7 +579,7 @@ export default function CashClosurePage() {
         <div>
           <h1 className="text-2xl font-semibold">Cierre de caja</h1>
           <p className="text-sm text-neutral-500">
-            Resumen diario por sucursal, con desglose de métodos de pago y tickets.
+            Resumen diario por sucursal, con desglose de métodos de pago y tickets. El efectivo se cuenta al cerrar la caja (menú Caja).
           </p>
         </div>
 
@@ -630,7 +652,7 @@ export default function CashClosurePage() {
           <button
             type="button"
             onClick={handleConfirmClosure}
-            disabled={loading || saving || kpis.tickets === 0 || !!existingClosure}
+            disabled={loading || saving || cashHidden || kpis.tickets === 0 || !!existingClosure}
             className="mt-2 inline-flex w-full items-center justify-center rounded-lg border px-4 py-3 text-sm font-medium bg-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed sm:col-span-2 lg:mt-0 lg:w-auto lg:py-2"
           >
             {saving ? "Guardando cierre..." : "Confirmar cierre"}
@@ -647,6 +669,16 @@ export default function CashClosurePage() {
         </div>
       )}
 
+      {cashHidden && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-testid="cash-hidden">
+          <div className="font-semibold">Tu caja está abierta.</div>
+          <p className="mt-1">
+            Para que el conteo sea a ciegas, los importes del día se ven después de cerrar la caja con el conteo de efectivo.
+          </p>
+          <a href="/caja" className="mt-3 inline-flex rounded-lg bg-black px-4 py-2 font-medium text-white">Ir a Caja</a>
+        </section>
+      )}
+
       {existingClosure && (
         <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -656,6 +688,20 @@ export default function CashClosurePage() {
                 Total ventas <span className="font-semibold">{formatMoney(existingClosure.total_sales)}</span>
                 {" "}· tickets <span className="font-semibold">{existingClosure.total_tickets}</span>
                 {" "}· efectivo <span className="font-semibold">{formatMoney(existingClosure.total_cash)}</span>
+              </div>
+              <div className="mt-1" data-testid="closure-count">
+                {existingClosure.real_cash === null || existingClosure.real_cash === undefined ? (
+                  <span className="font-semibold text-orange-800">Sin conteo de efectivo</span>
+                ) : (
+                  <>
+                    Contado <span className="font-semibold">{formatMoney(Number(existingClosure.real_cash))}</span>
+                    {" "}· esperado <span className="font-semibold">{formatMoney(Number(existingClosure.expected_cash ?? 0))}</span>
+                    {" "}· diferencia{" "}
+                    <span className={`font-semibold ${Number(existingClosure.cash_diff ?? 0) < 0 ? "text-red-700" : ""}`}>
+                      {formatMoney(Number(existingClosure.cash_diff ?? 0))}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
             <button
@@ -671,6 +717,8 @@ export default function CashClosurePage() {
         </section>
       )}
 
+      {!cashHidden && (
+      <>
       <section className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
         <div className="md:col-span-2 rounded-xl border p-4 bg-neutral-50">
           <div className="text-xs uppercase tracking-wide text-neutral-500 mb-2">Total del día</div>
@@ -851,6 +899,9 @@ export default function CashClosurePage() {
           </div>
         )}
       </section>
+
+      </>
+      )}
 
       <section className="rounded-xl border p-4 text-xs text-neutral-500">
         Basado solo en ventas con estado <strong>confirmed</strong> de la fecha seleccionada, la sucursal elegida y la{" "}

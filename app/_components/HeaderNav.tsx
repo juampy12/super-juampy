@@ -32,6 +32,7 @@ export const supervisorGroups: NavGroup[] = [
       { href: '/reports/top-products', label: 'Top productos', icon: 'ti-trophy' },
       { href: '/analytics', label: 'Analítica clientes', icon: 'ti-users' },
       { href: '/ventas/historial', label: 'Historial ventas', icon: 'ti-receipt' },
+      { href: '/caja/turnos', label: 'Turnos de caja', icon: 'ti-cash' },
       { href: '/cierres/historial', label: 'Historial cierres', icon: 'ti-history' },
       { href: '/reports/auditoria', label: 'Auditoría operaciones', icon: 'ti-history' },
     ],
@@ -58,7 +59,8 @@ export const supervisorGroups: NavGroup[] = [
 
 const cashierLinks = [
   { href: '/ventas', label: 'POS', icon: 'ti-shopping-cart' },
-  { href: '/cierres', label: 'Cierre de caja', icon: 'ti-calculator' },
+  { href: '/caja', label: 'Caja', icon: 'ti-cash' },
+  { href: '/cierres', label: 'Cierre del día', icon: 'ti-calculator' },
 ];
 
 // SVG paths for the mobile menu — avoids CDN dependency when offline

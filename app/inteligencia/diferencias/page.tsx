@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { getPosEmployee } from "@/lib/posSession";
+import { riskBadge, TONE_CLASSES } from "@/lib/cashShift";
 
 type Store = { id: string; name: string };
 
@@ -36,7 +37,8 @@ type Row = {
   diff_total: number | null;
   abs_diff_total: number | null;
 
-  risk_level: "pendiente" | "bajo" | "medio" | "alto" | string;
+  // pendiente | sin_conteo | sin_conciliar | bajo | medio | alto (ver riskBadge)
+  risk_level: string;
   reasons: string[] | null;
 };
 
@@ -52,12 +54,23 @@ function money(n: number | null | undefined) {
   return `$${Number(n).toFixed(2)}`;
 }
 
-function badge(level: string) {
-  if (level === "pendiente") return { text: "PENDIENTE", cls: "bg-blue-100 text-blue-800 border-blue-200" };
-  if (level === "alto") return { text: "ALTO", cls: "bg-red-100 text-red-800 border-red-200" };
-  if (level === "medio") return { text: "ATENCIÓN", cls: "bg-yellow-100 text-yellow-800 border-yellow-200" };
-  return { text: "OK", cls: "bg-green-100 text-green-800 border-green-200" };
+// Fase 2.2: solo "bajo" es OK; sin conteo, sin conciliar o un nivel desconocido nunca.
+function badge(level: string, absDiff?: number | null) {
+  const b = riskBadge(level, absDiff);
+  return { text: b.text, cls: TONE_CLASSES[b.tone] ?? TONE_CLASSES.orange, ok: b.ok };
 }
+
+// Fase 2.2: si las diferencias de distintos medios se compensan (total 0 pero
+// suma de absolutos > 0), nunca se muestra "CUADRA".
+function diffText(total: number | null, absTotal: number | null) {
+  if (total == null) return "—";
+  const abs = Number(absTotal ?? 0);
+  if (Math.abs(total) < 0.01) return abs >= 0.01 ? `DIF. ${money(abs)} (se compensan)` : "CUADRA";
+  return total < 0 ? `FALTA ${money(Math.abs(total))}` : `SOBRA ${money(total)}`;
+}
+
+// Sin comparación posible: no hay turnos cerrados con conteo.
+const NO_COMPARISON = new Set(["pendiente", "sin_conteo"]);
 
 export default function InteligenciaDiferenciasPage() {
   const [loading, setLoading] = useState(false);
@@ -121,10 +134,10 @@ export default function InteligenciaDiferenciasPage() {
   }, []);
 
   const stats = useMemo(() => {
-    const pendiente = rows.filter((r) => r.risk_level === "pendiente").length;
+    const pendiente = rows.filter((r) => NO_COMPARISON.has(r.risk_level)).length;
     const alto = rows.filter((r) => r.risk_level === "alto").length;
-    const medio = rows.filter((r) => r.risk_level === "medio").length;
-    const ok = rows.length - pendiente - alto - medio;
+    const medio = rows.filter((r) => r.risk_level === "medio" || r.risk_level === "sin_conciliar").length;
+    const ok = rows.filter((r) => badge(r.risk_level, r.abs_diff_total).ok).length;
     return { total: rows.length, pendiente, alto, medio, ok };
   }, [rows]);
 
@@ -132,7 +145,7 @@ export default function InteligenciaDiferenciasPage() {
     // PENDIENTE primero, después ALTO/MEDIO por mayor abs diff
     return [...rows].sort((a, b) => {
       const rank = (x: Row) =>
-        x.risk_level === "pendiente" ? 0 : x.risk_level === "alto" ? 1 : x.risk_level === "medio" ? 2 : 3;
+        NO_COMPARISON.has(x.risk_level) ? 0 : x.risk_level === "alto" ? 1 : x.risk_level === "medio" ? 2 : x.risk_level === "bajo" ? 4 : 3;
       const ra = rank(a);
       const rb = rank(b);
       if (ra !== rb) return ra - rb;
@@ -148,9 +161,10 @@ export default function InteligenciaDiferenciasPage() {
         <div className="space-y-3">
           <h1 className="text-xl font-bold sm:text-2xl">Inteligencia · Diferencias de caja</h1>
           <p className="max-w-2xl text-sm text-neutral-600">
-            Compara <b>ventas (esperado)</b> vs <b>cierre (declarado)</b> por día y caja.
+            Compara lo <b>esperado</b> (ventas, retiros e ingresos) con lo <b>contado</b> al cerrar cada turno, por día y caja.
             <br />
-            Si dice <b>PENDIENTE</b>, falta cargar el cierre (no es faltante).
+            <b>PENDIENTE</b>: caja sin abrir o turno sin cerrar. <b>SIN CONTEO</b>: turno cerrado sin contar el efectivo.
+            <b> POR CONCILIAR</b>: falta el cierre de lote de tarjetas o Mercado Pago. Solo <b>OK</b> significa que se verificó.
           </p>
         </div>
       </div>
@@ -211,7 +225,7 @@ export default function InteligenciaDiferenciasPage() {
           <div className="mt-2 text-3xl font-semibold text-black">{stats.total}</div>
         </div>
         <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">PENDIENTE</div>
+          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">SIN COMPARAR</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.pendiente}</div>
         </div>
         <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
@@ -219,7 +233,7 @@ export default function InteligenciaDiferenciasPage() {
           <div className="mt-2 text-3xl font-semibold text-black">{stats.alto}</div>
         </div>
         <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">ATENCIÓN</div>
+          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">ATENCIÓN / CONCILIAR</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.medio}</div>
         </div>
         <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
@@ -235,9 +249,9 @@ export default function InteligenciaDiferenciasPage() {
           sorted.map((r) => {
             const key = `${r.day}:${r.store_id}:${r.register_id}`;
             const isOpen = openKey === key;
-            const b = badge(r.risk_level);
+            const b = badge(r.risk_level, r.abs_diff_total);
             const dt = r.diff_total;
-            const dtText = dt == null ? "—" : dt < 0 ? `FALTA ${money(Math.abs(dt))}` : dt > 0 ? `SOBRA ${money(dt)}` : "CUADRA";
+            const dtText = diffText(dt, r.abs_diff_total);
             return (
               <article key={key} className="rounded-2xl border bg-white p-3 shadow-sm">
                 <button type="button" className="w-full text-left" onClick={() => setOpenKey(isOpen ? "" : key)}>
@@ -257,8 +271,8 @@ export default function InteligenciaDiferenciasPage() {
                 </button>
                 {isOpen && (
                   <div className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm">
-                    {r.risk_level === "pendiente" ? (
-                      <div><b>PENDIENTE:</b> cargá el cierre de caja de ese día para comparar.</div>
+                    {NO_COMPARISON.has(r.risk_level) ? (
+                      <div><b>{b.text}:</b> {r.reasons?.[0] ?? "no hay conteo de efectivo para comparar."}</div>
                     ) : (
                       <div className="grid gap-2">
                         {[
@@ -270,9 +284,9 @@ export default function InteligenciaDiferenciasPage() {
                           ["Mixto", r.diff_mixto, r.expected_mixto, r.declared_mixto],
                         ].map(([label, diff, expected, declared]) => (
                           <div key={String(label)} className="rounded-xl border bg-white p-2">
-                            <div className="text-xs uppercase text-neutral-500">{label} (decl − esp)</div>
+                            <div className="text-xs uppercase text-neutral-500">{label} (real − esperado)</div>
                             <div className="font-semibold">{money(diff as number | null)}</div>
-                            <div className="text-xs opacity-70">Esperado: {money(expected as number | null)} · Declarado: {money(declared as number | null)}</div>
+                            <div className="text-xs opacity-70">Esperado: {money(expected as number | null)} · Real (contado o lote): {money(declared as number | null)}</div>
                           </div>
                         ))}
                         <div>
@@ -306,11 +320,10 @@ export default function InteligenciaDiferenciasPage() {
             {sorted.map((r) => {
               const key = `${r.day}:${r.store_id}:${r.register_id}`;
               const isOpen = openKey === key;
-              const b = badge(r.risk_level);
+              const b = badge(r.risk_level, r.abs_diff_total);
 
               const dt = r.diff_total;
-              const dtText =
-                dt == null ? "—" : dt < 0 ? `FALTA ${money(Math.abs(dt))}` : dt > 0 ? `SOBRA ${money(dt)}` : "CUADRA";
+              const dtText = diffText(dt, r.abs_diff_total);
 
               return (
                 <Fragment key={key}>
@@ -332,58 +345,59 @@ export default function InteligenciaDiferenciasPage() {
                   {isOpen && (
                     <tr>
                       <td colSpan={6} className="p-4 bg-neutral-50">
-                        {r.risk_level === "pendiente" ? (
+                        {NO_COMPARISON.has(r.risk_level) ? (
                           <div className="text-sm text-neutral-700">
-                            <b>PENDIENTE:</b> cargá el cierre de caja de ese día para que el sistema pueda comparar.
+                            <b>{b.text}:</b> {r.reasons?.[0] ?? "no hay conteo de efectivo para comparar."}{" "}
+                            <a className="underline" href="/caja/turnos">Ver turnos de caja</a>
                           </div>
                         ) : (
                           <div className="grid gap-3 text-sm md:grid-cols-3">
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Efectivo (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Efectivo (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_cash)}</div>
                               <div className="mt-2 text-xs text-neutral-500">
-                                Esperado: {money(r.expected_cash)} · Declarado: {money(r.declared_cash)}
+                                Esperado: {money(r.expected_cash)} · Real (contado o lote): {money(r.declared_cash)}
                               </div>
                             </div>
 
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Débito (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Débito (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_debit)}</div>
                               <div className="mt-2 text-xs text-neutral-500">
-                                Esperado: {money(r.expected_debit)} · Declarado: {money(r.declared_debit)}
+                                Esperado: {money(r.expected_debit)} · Real (contado o lote): {money(r.declared_debit)}
                               </div>
                             </div>
 
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">MP (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">MP (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_mp)}</div>
                               <div className="mt-2 text-xs text-neutral-500">
-                                Esperado: {money(r.expected_mp)} · Declarado: {money(r.declared_mp)}
+                                Esperado: {money(r.expected_mp)} · Real (contado o lote): {money(r.declared_mp)}
                               </div>
                             </div>
 
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Crédito (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Crédito (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_credit)}</div>
                               <div className="text-xs opacity-70">
-                                Esperado: {money(r.expected_credit)} · Declarado: {money(r.declared_credit)}
+                                Esperado: {money(r.expected_credit)} · Real (contado o lote): {money(r.declared_credit)}
                               </div>
                             </div>
 
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Cuenta corriente (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Cuenta corriente (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_cuenta_corriente)}</div>
                               <div className="text-xs opacity-70">
-                                Esperado: {money(r.expected_cuenta_corriente)} · Declarado:{" "}
+                                Esperado: {money(r.expected_cuenta_corriente)} · Real (contado o lote):{" "}
                                 {money(r.declared_cuenta_corriente)}
                               </div>
                             </div>
 
                             <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Mixto (decl − esp)</div>
+                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Mixto (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_mixto)}</div>
                               <div className="text-xs opacity-70">
-                                Esperado: {money(r.expected_mixto)} · Declarado: {money(r.declared_mixto)}
+                                Esperado: {money(r.expected_mixto)} · Real (contado o lote): {money(r.declared_mixto)}
                               </div>
                             </div>
 
