@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { cashOfSale } from "@/lib/closureMath";
 import { fetchAllPages } from "@/lib/fetchAllRows";
+import { registerHasOpenShift } from "@/lib/shiftDaySummary";
 import {
   forbidCashierRegisterMismatch,
   forbidCashierStoreMismatch,
@@ -111,6 +112,19 @@ export async function GET(req: NextRequest) {
     if (registerMismatch) return registerMismatch;
     if (registerId && !isUuid(registerId)) {
       return NextResponse.json({ error: "register_id inválido (debe ser UUID)" }, { status: 400 });
+    }
+
+    // Fase 2.2 — conteo ciego: mientras la caja tenga un turno abierto, el
+    // cajero no ve importes del día (los vería antes de contar el efectivo).
+    if (!isSupervisor(session) && registerId && (await registerHasOpenShift(registerId))) {
+      return NextResponse.json({
+        cash_hidden: true,
+        kpis: null,
+        methods: [],
+        hourly: [],
+        tickets: [],
+        meta: null,
+      });
     }
 
     const { startUtcIso, endUtcIso } = argentinaDayToUtcRange(dateParam);

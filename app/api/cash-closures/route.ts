@@ -6,8 +6,10 @@ import {
   getSessionFromRequest,
   isSupervisor,
   unauthorized,
+  type SessionPayload,
 } from "@/lib/session";
 import { computeClosureTotals } from "@/lib/computeClosureTotals";
+import { dayShiftSummary } from "@/lib/shiftDaySummary";
 
 function isUuid(v: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -32,6 +34,64 @@ function auditNote(
   ];
   if (reason?.trim()) parts.push(`reason=${reason.trim().slice(0, 200)}`);
   return `${base}${parts.join(" ")}`;
+}
+
+/**
+ * Fase 2.2 — condiciones de los turnos para cerrar el día de una caja:
+ *  - con un turno abierto no se cierra el día (falta el conteo);
+ *  - sin turnos (ventas sin apertura) solo un supervisor puede cerrar, con
+ *    motivo, y el cierre queda sin conteo (el panel nunca lo muestra como OK).
+ * Devuelve los importes de efectivo contado/esperado para cash_closures.
+ */
+async function shiftGate(
+  session: SessionPayload,
+  registerIdRaw: unknown,
+  dateRaw: unknown,
+  reason: unknown
+): Promise<{ response: Response } | { cash: { real_cash: number | null; expected_cash: number | null; cash_diff: number | null }; reason: string | null }> {
+  const registerId = typeof registerIdRaw === "string" ? registerIdRaw : "";
+  const date = typeof dateRaw === "string" ? dateRaw : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !registerId) {
+    return { response: NextResponse.json({ error: "date o register_id inválidos" }, { status: 400 }) };
+  }
+  const s = await dayShiftSummary(registerId, date);
+  if (s.open > 0) {
+    return {
+      response: NextResponse.json(
+        { error: "Hay un turno abierto en esta caja. Cerralo con el conteo de efectivo (menú Caja) antes de cerrar el día." },
+        { status: 409 }
+      ),
+    };
+  }
+  const why = typeof reason === "string" ? reason.trim().slice(0, 200) : "";
+  if (s.shifts === 0 || s.uncounted > 0) {
+    if (!isSupervisor(session)) {
+      return {
+        response: NextResponse.json(
+          {
+            error:
+              s.shifts === 0
+                ? "Para cerrar el día primero abrí la caja con el fondo y cerrala con el conteo de efectivo (menú Caja)."
+                : "Hay un turno cerrado sin conteo. Pedile al supervisor que revise el cierre.",
+          },
+          { status: 409 }
+        ),
+      };
+    }
+    if (!why) {
+      return {
+        response: NextResponse.json(
+          { error: "Este día no tiene conteo de efectivo. Para cerrarlo igual indicá el motivo.", needs_reason: true },
+          { status: 409 }
+        ),
+      };
+    }
+    return { cash: { real_cash: null, expected_cash: null, cash_diff: null }, reason: `sin conteo: ${why}` };
+  }
+  return {
+    cash: { real_cash: s.real_cash, expected_cash: s.expected_cash, cash_diff: s.cash_diff },
+    reason: why || null,
+  };
 }
 
 export async function GET(req: Request) {
@@ -122,9 +182,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Faltan campos obligatorios (store_id, date, register_id)" }, { status: 400 });
     }
 
+    // Fase 2.2 — el cierre del día exige los turnos cerrados con conteo.
+    const gateInput = body as { date?: unknown; reason?: unknown };
+    const gate = await shiftGate(session, registerId as unknown, gateInput.date, gateInput.reason);
+    if ("response" in gate) return gate.response;
+
     // Recalcular totales desde la DB — ignorar los del body
     const totals = await computeClosureTotals(storeId, body.date, registerId);
-    const notes = auditNote(body.notes ?? null, "cierre", session);
+    const notes = auditNote(body.notes ?? null, "cierre", session, gate.reason);
 
     const { data, error } = await supabaseAdmin
       .from("cash_closures")
@@ -133,6 +198,7 @@ export async function POST(req: Request) {
         register_id: registerId,
         date: body.date,
         ...totals,
+        ...gate.cash,
         first_ticket_at: body.first_ticket_at ?? null,
         last_ticket_at: body.last_ticket_at ?? null,
         notes,
@@ -199,6 +265,9 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "No existe un cierre previo para reemplazar" }, { status: 404 });
     }
 
+    const gate = await shiftGate(session, registerId as unknown, (body as { date?: unknown }).date, replaceReason);
+    if ("response" in gate) return gate.response;
+
     // Recalcular totales desde la DB — ignorar los del body
     const totals = await computeClosureTotals(storeId, body.date, registerId);
     const notes = auditNote(existing.notes, "reemplazo", session, replaceReason);
@@ -211,6 +280,7 @@ export async function PUT(req: Request) {
           register_id: registerId,
           date: body.date,
           ...totals,
+          ...gate.cash,
           first_ticket_at: body.first_ticket_at ?? null,
           last_ticket_at: body.last_ticket_at ?? null,
           notes,
