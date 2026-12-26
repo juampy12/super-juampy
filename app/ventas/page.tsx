@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import Icon from "@/app/_components/ui/Icon";
+import { formatARS, formatNumberAR, splitARS } from "@/lib/format";
+import { shortStoreName } from "@/lib/storeNames";
 import toast from "react-hot-toast";
 import ConfirmSaleButton from "@/components/ConfirmSaleButton";
 import { useRouter } from "next/navigation";
@@ -281,7 +284,7 @@ function PosVoidModal({ sale, storeName, onClose, onVoided }: PosVoidModalProps)
         <div className="rounded-xl border bg-neutral-50 p-3 mb-4 text-sm space-y-1">
           <div className="text-neutral-500 text-xs">Venta a anular</div>
           <div className="font-medium">{formatSaleTime(sale.created_at)}</div>
-          <div className="text-neutral-600">{storeName} · ${sale.total.toFixed(2)}</div>
+          <div className="text-neutral-600">{storeName} · <span className="num">{formatARS(sale.total)}</span></div>
         </div>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
@@ -417,8 +420,8 @@ function WeightModal({
         <p className="mb-4 min-h-[1.5rem] text-center text-sm text-neutral-500">
           {price !== null ? (
             <>
-              <span className="font-semibold text-neutral-800">${price.toFixed(2)}</span>
-              {" · "}{grams}g @ ${pricePerKg.toFixed(2)}/kg
+              <span className="font-semibold text-neutral-800 num">{formatARS(price)}</span>
+              {" · "}{grams} g a {formatARS(pricePerKg)} el kg
             </>
           ) : (
             <span className="text-red-500">Ingresá una cantidad mayor a 0</span>
@@ -745,7 +748,7 @@ export default function VentasPage() {
       ]);
       flashLastAdded(lineId);
       playBeep(880, 100, 0.15);
-      toast.success(`${p.name} — $${price.toFixed(2)}`);
+      toast.success(`${p.name} — ${formatARS(price)}`);
     } catch {
       toast.error("Error buscando producto de balanza");
     }
@@ -1099,7 +1102,6 @@ function sortResultsForTerm(list: ProductRow[], termRaw: string) {
     () => items.reduce((sum, it) => sum + calcLineTotal(it as any), 0),
     [items]
   );
-  const formattedTotal = total.toFixed(2);
 
   const cashGivenNum = Number(String(cashGivenStr ?? "").replace(",", ".")) || 0;
 
@@ -1683,9 +1685,39 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
   // =========================
   // UI
   // =========================
+  // Fase 5: medios de pago visibles (crédito y cuenta corriente siguen la
+  // misma regla que antes: MOSTRAR_CREDITO_CUENTA_CORRIENTE y modo rápido).
+  const payOptions: { value: PaymentMethod; label: string; key?: string }[] = [
+    { value: "efectivo", label: "Efectivo", key: "F2" },
+    { value: "debito", label: "Débito" },
+    ...(!quickMode && MOSTRAR_CREDITO_CUENTA_CORRIENTE ? [{ value: "credito" as PaymentMethod, label: "Crédito" }] : []),
+    ...(!quickMode ? [{ value: "mp" as PaymentMethod, label: "Mercado Pago" }] : []),
+    ...(!quickMode && MOSTRAR_CREDITO_CUENTA_CORRIENTE ? [{ value: "cuenta_corriente" as PaymentMethod, label: "Cuenta cte." }] : []),
+    ...(!quickMode ? [{ value: "mixto" as PaymentMethod, label: "Mixto" }] : []),
+  ];
+
+  // Fase 5: montos rápidos de efectivo según el total (billetes de $1.000,
+  // $2.000, $10.000 y $20.000). Solo completan «Paga con»: nunca cobran.
+  const cashSuggestions = useMemo(() => {
+    const t = round2(total);
+    if (t <= 0) return [] as number[];
+    const out = new Set<number>();
+    for (const d of [1000, 2000, 10000, 20000]) {
+      const v = Math.ceil(t / d) * d;
+      if (v > t) out.add(v);
+    }
+    return [...out].sort((a, b) => a - b).slice(0, 3);
+  }, [total]);
+
+  // Fase 5: ahorro por ofertas que el cajero ve en el panel de cobro (solo se muestra).
+  const cartSavings = useMemo(
+    () => round2(items.reduce((acc, it) => acc + (it.has_offer ? Math.max(0, calcBaseLineTotal(it as any) - calcLineTotal(it as any)) : 0), 0)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items]
+  );
+
   return (
-    <div className="mx-auto max-w-6xl p-3 sm:p-4">
-      <CashShiftBanner registerId={selectedRegisterId} isOnline={isOnline} />
+    <div className="sj-pos-root">
       {weightModal && (
         <WeightModal
           productName={weightModal.productName}
@@ -1699,18 +1731,18 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
 
       {showCancelConfirm && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-          <div className="w-full max-w-[340px] rounded-2xl bg-white p-6 shadow-2xl border">
+          <div className="w-full max-w-[340px] rounded-lg bg-white p-6 shadow-2xl border">
             <h2 className="text-lg font-semibold mb-2">¿Cancelar venta?</h2>
             <p className="text-sm text-gray-500 mb-6">Se va a limpiar el carrito y todos los datos del pago.</p>
             <div className="flex gap-3">
               <button
-                className="flex-1 rounded-lg border px-4 py-2 text-sm"
+                className="flex-1 sj-btn"
                 onClick={() => setShowCancelConfirm(false)}
               >
                 Volver
               </button>
               <button
-                className="flex-2 rounded-lg bg-red-600 text-white px-4 py-2 text-sm font-medium hover:bg-red-700"
+                className="flex-[2] sj-btn sj-btn-peligro-lleno"
                 onClick={cancelSale}
               >
                 Sí, cancelar
@@ -1722,7 +1754,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
 
       {showPin && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-          <div className="w-full max-w-[360px] rounded-xl bg-white p-4 shadow-2xl border">
+          <div className="w-full max-w-[360px] rounded-lg bg-white p-4 shadow-2xl border">
             <div className="text-lg font-semibold mb-2">PIN supervisor</div>
             <input
               autoFocus
@@ -1738,13 +1770,13 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
             />
             <div className="mt-3 flex gap-2 justify-end">
               <button
-                className="px-3 py-2 rounded border"
+                className="sj-btn"
                 onClick={() => setShowPin(false)}
               >
                 Cancelar
               </button>
               <button
-                className="px-3 py-2 rounded text-white" style={{background:"#CC2020"}}
+                className="sj-btn sj-btn-prim"
                 onClick={submitPin}
               >
                 Confirmar
@@ -1754,93 +1786,12 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
         </div>
       )}
 
-      <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">POS — Nueva venta</h1>
-          <div className="text-xs text-gray-500 hidden md:block">
-            Atajos: <b>/</b> buscar · <b>F2</b> efectivo · <b>Escape</b> cancelar · <b>Ctrl+Enter</b> confirmar
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          {offlineSession && (
-            <div className="rounded-lg bg-yellow-100 border border-yellow-400 px-3 py-2 text-sm font-medium text-yellow-900 flex items-center gap-1">
-              🔓 Sesión offline — las ventas se guardarán y sincronizarán al volver internet
-            </div>
-          )}
-          {!isOnline && (
-            <div className="rounded-lg bg-red-100 border border-red-300 px-3 py-2 text-sm font-medium text-red-800 flex items-center gap-1">
-              📵 Sin conexión{cacheSyncedAt && selectedStoreId
-                ? ` — productos del ${new Date(cacheSyncedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
-                : ""}
-            </div>
-          )}
-          {isOnline && pendingCount > 0 && (
-            <button
-              onClick={() => void sync()}
-              disabled={syncing}
-              className="rounded-lg bg-orange-100 border border-orange-300 px-3 py-2 text-sm font-medium text-orange-800 hover:bg-orange-200"
-            >
-              {syncing ? "⏳ Sincronizando..." : `⚠️ ${pendingCount} pendiente${pendingCount > 1 ? "s" : ""}`}
-            </button>
-          )}
-          {isOnline && pendingCount === 0 && (
-            <div className="rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-xs text-green-700">
-              🟢 Online
-            </div>
-          )}
-          <button
-            onClick={() => setShowOfflinePanel(true)}
-            data-testid="offline-panel-button"
-            className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-              pendingCount > 0 ? "bg-orange-50 border-orange-300 text-orange-800" : "bg-white border-neutral-300 text-neutral-700"
-            } hover:bg-neutral-50`}
-            title="Ventas guardadas en esta caja: pendientes, sincronizadas y con error"
-          >
-            📶 Ventas offline{pendingCount > 0 ? ` (${pendingCount} sin enviar)` : ""}
-          </button>
-          <button
-            onClick={holdCart}
-            className="rounded-lg border px-3 py-2 text-sm font-medium bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100"
-            title="Poner carrito en espera"
-          >
-            ⏸ En espera
-          </button>
-          <button
-            onClick={() => {
-              setShowRecentSales(true);
-              void loadRecentSales();
-            }}
-            className="rounded-lg border px-3 py-2 text-sm font-medium bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100"
-            title="Ver últimas ventas del día de esta caja"
-          >
-            🧾 Últimas ventas
-          </button>
-          {failedSales.length > 0 && (
-            <button
-              onClick={() => setShowFailedSales(true)}
-              className="rounded-lg border px-3 py-2 text-sm font-medium bg-red-50 border-red-300 text-red-700 hover:bg-red-100"
-              title="Ventas offline que no se pudieron sincronizar automáticamente"
-            >
-              ⚠️ Ventas con error ({failedSales.length})
-            </button>
-          )}
-          {holds.length > 0 && (
-            <button
-              onClick={() => setShowHolds(true)}
-              className="rounded-lg border px-3 py-2 text-sm font-medium bg-blue-50 border-blue-300 text-blue-800 hover:bg-blue-100"
-            >
-              📋 Retomar ({holds.length})
-            </button>
-          )}
-        </div>
-      </div>
-
       {showHolds && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-          <div className="w-full max-w-[420px] rounded-2xl bg-white p-5 shadow-2xl border max-h-[80vh] overflow-y-auto">
+          <div className="w-full max-w-[420px] rounded-lg bg-white p-5 shadow-2xl border max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold">Ventas en espera</h2>
-              <button onClick={() => setShowHolds(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+              <button onClick={() => setShowHolds(false)} className="text-[#68707C] hover:text-[#1F2328]" aria-label="Cerrar"><Icon name="x" size={20} /></button>
             </div>
             {holds.length === 0 ? (
               <p className="text-sm text-gray-500">No hay ventas en espera.</p>
@@ -1849,16 +1800,14 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                 {holds.map((h) => (
                   <div key={h.id} className="border rounded-xl p-3 flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-sm font-medium">${h.total.toFixed(2)} · {h.items.length} producto{h.items.length !== 1 ? "s" : ""}</div>
+                      <div className="text-sm font-medium num">{formatARS(h.total)} · {h.items.length} producto{h.items.length !== 1 ? "s" : ""}</div>
                       <div className="text-xs text-gray-500">{new Date(h.savedAt).toLocaleTimeString("es-AR")}</div>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={() => resumeHold(h)} className="rounded-lg bg-green-600 text-white px-3 py-1 text-sm font-medium hover:bg-green-700">
+                      <button onClick={() => resumeHold(h)} className="sj-btn sj-btn-ok h-8">
                         Retomar
                       </button>
-                      <button onClick={() => deleteHold(h.id)} className="rounded-lg border px-3 py-1 text-sm text-red-600 hover:bg-red-50">
-                        ✕
-                      </button>
+                      <button onClick={() => deleteHold(h.id)} className="sj-btn sj-btn-peligro h-8" aria-label="Borrar venta en espera"><Icon name="trash" size={16} /></button>
                     </div>
                   </div>
                 ))}
@@ -1882,7 +1831,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
 
       {showRecentSales && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border flex flex-col max-h-[80vh]">
+          <div className="w-full max-w-md rounded-lg bg-white shadow-2xl border flex flex-col max-h-[80vh]">
             <div className="flex items-center justify-between p-5 pb-3">
               <div>
                 <h2 className="text-lg font-semibold">Ventas del día</h2>
@@ -1892,10 +1841,8 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
               </div>
               <button
                 onClick={() => setShowRecentSales(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl ml-4"
-              >
-                ✕
-              </button>
+                className="text-[#68707C] hover:text-[#1F2328] ml-4"
+              ><Icon name="x" size={20} /></button>
             </div>
 
             <div className="px-5 pb-2 flex justify-end">
@@ -1927,12 +1874,12 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                           className={`flex items-center gap-2 px-3 py-2.5 cursor-pointer select-none ${isVoided ? "opacity-50 bg-neutral-50" : isExpanded ? "bg-neutral-50" : "bg-white hover:bg-neutral-50"}`}
                           onClick={() => toggleSaleExpand(sale.id)}
                         >
-                          <span className="text-neutral-300 text-[10px] shrink-0 w-3">{isExpanded ? "▼" : "▶"}</span>
+                          <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-[#68707C]" />
                           <div className="min-w-0 flex-1">
                             <div className={`flex flex-wrap items-center gap-2 ${isVoided ? "line-through text-neutral-400" : ""}`}>
                               <span className="font-semibold tabular-nums">{formatSaleTime(sale.created_at)}</span>
                               <span className="text-neutral-400">·</span>
-                              <span className="font-bold">${sale.total.toFixed(2)}</span>
+                              <span className="font-bold num">{formatARS(sale.total)}</span>
                               <span className="text-neutral-400">·</span>
                               <span className="text-neutral-500 text-xs">{paymentLabel(sale.method as any)}</span>
                             </div>
@@ -1984,8 +1931,8 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                                         )}
                                       </span>
                                       <span className="tabular-nums text-neutral-400 text-right">{item.quantity} u.</span>
-                                      <span className="tabular-nums text-neutral-400 text-right">${item.unit_price.toFixed(2)}</span>
-                                      <span className="tabular-nums font-medium text-right">${(item.quantity * item.unit_price).toFixed(2)}</span>
+                                      <span className="tabular-nums text-neutral-500 text-right">{formatARS(item.unit_price)}</span>
+                                      <span className="tabular-nums font-medium text-right">{formatARS(item.quantity * item.unit_price)}</span>
                                     </div>
                                   ))}
                                 </div>
@@ -1995,12 +1942,12 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                               <div className="border-t border-neutral-200 pt-2 space-y-0.5 text-xs text-neutral-600">
                                 <div className="flex justify-between">
                                   <span>Pagó</span>
-                                  <span className="tabular-nums font-medium">${sale.total_paid!.toFixed(2)}</span>
+                                  <span className="tabular-nums font-medium">{formatARS(sale.total_paid)}</span>
                                 </div>
                                 {sale.cash_change !== null && sale.cash_change > 0 && (
                                   <div className="flex justify-between">
                                     <span>Vuelto</span>
-                                    <span className="tabular-nums font-medium text-green-700">${sale.cash_change.toFixed(2)}</span>
+                                    <span className="tabular-nums font-medium text-[#1E7D3A]">{formatARS(sale.cash_change)}</span>
                                   </div>
                                 )}
                               </div>
@@ -2023,7 +1970,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                   </span>
                 )}
                 <span className="font-medium text-neutral-700">
-                  Total: ${recentSales.filter((s) => s.status === "confirmed").reduce((acc, s) => acc + s.total, 0).toFixed(2)}
+                  Total: {formatARS(recentSales.filter((s) => s.status === "confirmed").reduce((acc, s) => acc + s.total, 0))}
                 </span>
               </div>
             )}
@@ -2041,7 +1988,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
 
       {showFailedSales && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border flex flex-col max-h-[80vh]">
+          <div className="w-full max-w-md rounded-lg bg-white shadow-2xl border flex flex-col max-h-[80vh]">
             <div className="flex items-center justify-between p-5 pb-3">
               <div>
                 <h2 className="text-lg font-semibold">Ventas con error</h2>
@@ -2051,10 +1998,8 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
               </div>
               <button
                 onClick={() => setShowFailedSales(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl ml-4"
-              >
-                ✕
-              </button>
+                className="text-[#68707C] hover:text-[#1F2328] ml-4"
+              ><Icon name="x" size={20} /></button>
             </div>
 
             <div className="overflow-y-auto flex-1 px-5 pb-3">
@@ -2065,7 +2010,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                   {failedSales.map((sale) => (
                     <div key={sale.id} className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold">${sale.payload.total.toFixed(2)}</span>
+                        <span className="font-bold num">{formatARS(sale.payload.total)}</span>
                         <span className="text-xs text-neutral-500">
                           {new Date(sale.queuedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                         </span>
@@ -2080,7 +2025,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                           }}
                           className="rounded-lg bg-white border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                         >
-                          🔁 Reintentar
+                          Reintentar
                         </button>
                         <button
                           onClick={() => {
@@ -2090,7 +2035,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                           }}
                           className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
                         >
-                          ✕ Descartar
+                          Descartar
                         </button>
                       </div>
                     </div>
@@ -2104,17 +2049,15 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
 
       {showPinPrompt && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl border p-5">
+          <div className="w-full max-w-sm rounded-lg bg-white shadow-2xl border p-5">
             <div className="flex items-start justify-between gap-3 mb-1">
               <h2 className="text-lg font-semibold">Confirmá tu PIN</h2>
               <button
                 type="button"
                 onClick={() => setShowPinPrompt(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl leading-none"
+                className="text-[#68707C] hover:text-[#1F2328] leading-none"
                 title="Ahora no — seguir trabajando offline"
-              >
-                ✕
-              </button>
+              ><Icon name="x" size={20} /></button>
             </div>
             <p className="text-sm text-neutral-600 mb-4">
               Volvió internet pero no se pudo reconectar solo.{" "}
@@ -2148,7 +2091,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
               <button
                 type="submit"
                 disabled={pinPromptLoading || !pinPromptCode || !pinPromptPin}
-                className="mt-1 rounded-lg bg-blue-600 text-white px-3 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                className="mt-1 sj-btn sj-btn-prim h-10"
               >
                 {pinPromptLoading ? "Confirmando…" : "Confirmar y sincronizar"}
               </button>
@@ -2157,74 +2100,68 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
         </div>
       )}
 
-      {saleFeedback && (
-        <div className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm text-emerald-900">
-            <span className="font-semibold">✅ Última venta:</span> ${saleFeedback.total.toFixed(2)}
-            {saleFeedback.method === "efectivo" && (
-              <> · Pagó: ${saleFeedback.totalPaid.toFixed(2)}</>
+      {/* ===== Fase 5: barra de contexto (sucursal, caja, cajero, estados) ===== */}
+      <div className="sj-pos-ctx">
+        {isSupervisorRole ? (
+          <div className="flex items-center gap-2">
+            <label className="sr-only" htmlFor="pos-store">Sucursal</label>
+            <select id="pos-store" className="sj-pos-select" value={selectedStoreId ?? ""} onChange={(e) => setSelectedStoreId(e.target.value)}>
+              {stores.map((s) => <option key={s.id} value={s.id}>{shortStoreName(s.name)}</option>)}
+            </select>
+            {registers.length > 0 && (
+              <>
+                <label className="sr-only" htmlFor="pos-register">Caja</label>
+                <select id="pos-register" className="sj-pos-select" value={selectedRegisterId ?? ""} onChange={(e) => setSelectedRegisterId(e.target.value)}>
+                  {registers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </>
             )}
           </div>
-          {saleFeedback.method === "efectivo" && (
-            <div className="text-2xl font-bold text-emerald-700">
-              Vuelto: ${saleFeedback.change.toFixed(2)}
-            </div>
-          )}
+        ) : (
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <Icon name="building-store" size={16} className="shrink-0 text-[#5B6470]" />
+            <b className="truncate">{shortStoreName(stores.find((s) => s.id === selectedStoreId)?.name) || "Cargando…"}</b>
+            {registers.length > 0 && <span className="text-[#5B6470]">{registers.find((r) => r.id === selectedRegisterId)?.name ?? "…"}</span>}
+            {posEmployee?.name && <span className="hidden truncate text-[#5B6470] md:inline">{posEmployee.name}</span>}
+          </div>
+        )}
+        <CashShiftBanner registerId={selectedRegisterId} isOnline={isOnline} />
+        <div className="flex-1" />
+        {offlineSession && (
+          <span className="sj-chip sj-chip-offline" title="Sesión iniciada sin conexión">Sesión sin conexión</span>
+        )}
+        {!isOnline ? (
+          <span className="sj-chip sj-chip-offline" data-testid="pos-offline-chip">
+            <Icon name="cloud-off" size={14} />Sin conexión{pendingCount > 0 ? `, ${pendingCount} por enviar` : ""}
+          </span>
+        ) : pendingCount > 0 ? (
+          <button type="button" onClick={() => void sync()} disabled={syncing} className="sj-chip sj-chip-aviso cursor-pointer border-0">
+            <Icon name="cloud-up" size={14} />{syncing ? "Enviando…" : `${pendingCount} por enviar`}
+          </button>
+        ) : (
+          <span className="sj-chip sj-chip-ok"><span className="h-2 w-2 rounded-full bg-current" />En línea</span>
+        )}
+      </div>
+
+      {!isOnline && (
+        <div className="sj-pos-strip" role="status">
+          <Icon name="cloud-off" size={16} />
+          <span><b>Sin conexión.</b> Podés seguir cobrando: las ventas se guardan en esta caja y se envían solas al volver internet.
+            {cacheSyncedAt && selectedStoreId ? ` Productos actualizados el ${new Date(cacheSyncedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.` : ""}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* IZQUIERDA */}
-        <div className="lg:col-span-1 space-y-4">
-          {isSupervisorRole ? (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-gray-500">📍</span>
-              <select
-                className="rounded border px-2 py-1"
-                value={selectedStoreId ?? ""}
-                onChange={(e) => setSelectedStoreId(e.target.value)}
-              >
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              {registers.length > 0 && (
-                <select
-                  className="rounded border px-2 py-1"
-                  value={selectedRegisterId ?? ""}
-                  onChange={(e) => setSelectedRegisterId(e.target.value)}
-                >
-                  {registers.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          ) : (
-            <div className="text-sm text-gray-600">
-              📍 {stores.find(s => s.id === selectedStoreId)?.name ?? "Cargando..."}
-              {registers.length > 0 && (
-                <> · {registers.find(r => r.id === selectedRegisterId)?.name ?? "Cargando..."}</>
-              )}
-            </div>
-          )}
-
-          <div className="rounded-xl border-2 border-blue-100 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold">🔎 Buscar producto</div>
-              <div className="text-xs text-gray-500">Escáner: automático</div>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="sj-pos-grid">
+        {/* ===== VENTA: escaneo, carrito y funciones ===== */}
+        <section className="sj-pos-venta" aria-label="Venta">
+          <div className="sj-pos-scan">
+            <div className="sj-pos-scan-field">
+              <Icon name="scan-barcode" size={22} className="shrink-0 text-[#1A5FA8]" />
               <input
                 ref={searchInputRef}
                 type="text"
-                placeholder={quickMode ? "Escaneá o escribí (Enter agrega primero)" : "Nombre o SKU"}
-                className="border rounded px-3 py-3 flex-1 sm:py-2"
+                aria-label="Escaneá o escribí el producto"
+                placeholder={quickMode ? "Escaneá o escribí (Enter agrega primero)" : "Escaneá o escribí el producto"}
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); hasNavigatedRef.current = false; }}
 onKeyDown={(e) => {
@@ -2269,602 +2206,474 @@ onKeyDown={(e) => {
 }}
               />
               <button
-                onClick={() =>
-                  void handleSearch({
-                    term: search,
-                    autoAddFirst: quickMode ? true : false,
-                  })
-                }
+                type="button"
+                onClick={() => void handleSearch({ term: search, autoAddFirst: quickMode ? true : false })}
                 disabled={searching}
-                className="rounded px-3 py-3 text-sm font-medium text-white disabled:opacity-60 flex items-center justify-center gap-1.5 sm:py-2" style={{background:"#CC2020"}}
+                className="sj-btn sj-btn-prim h-9 shrink-0"
               >
-                {searching ? (
-                  <>
-                    <svg className="animate-spin w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" opacity=".25"/>
-                      <path fill="currentColor" opacity=".75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                    </svg>
-                    Buscando
-                  </>
-                ) : "Buscar"}
+                <Icon name="search" size={16} />{searching ? "Buscando" : "Buscar"}
               </button>
+              <kbd className="hidden xl:inline">F3</kbd>
             </div>
 
-            <div className="mt-3 border rounded-md max-h-72 overflow-auto bg-white">
-              {results.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-neutral-500">
-                  No hay resultados. Buscá por nombre o SKU.
-                </p>
-              ) : (
-                results.map((p, idx) => {
+            {results.length > 0 && (
+              <div className="sj-pos-results" role="listbox" aria-label="Resultados de la búsqueda">
+                {results.map((p, idx) => {
                   const isSelected = idx === selectedResultIdx;
                   return (
-                  <div
-                    key={p.id}
-                    ref={(el) => { resultItemRefs.current[idx] = el; }}
-                    className="flex items-start justify-between gap-3 border-b px-3 py-3 last:border-b-0 cursor-default sm:py-2"
-                    style={isSelected ? { background: "#1A5FA8", color: "#fff" } : undefined}
-                    onMouseEnter={() => { hasNavigatedRef.current = true; setSelectedResultIdx(idx); }}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p
-                          className="font-medium text-sm leading-snug line-clamp-2 break-normal"
-                          title={p.name}
-                        >
-                          <HighlightText text={p.name} query={search} />
-                        </p>
-
-                        {p.is_weighted ? (
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] ${isSelected ? "bg-white/20 text-white" : "bg-blue-100 text-blue-800"}`}>
-                            PESABLE
-                          </span>
-                        ) : null}
-
-                        {p.has_offer ? (
-                          p.offer_type === "nxm" && p.qty_buy && p.qty_pay ? (
-                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${isSelected ? "bg-white/20 text-white" : "bg-purple-100 text-purple-800"}`}>
-                              {p.qty_buy}X{p.qty_pay}
-                            </span>
-                          ) : p.offer_type === "second_unit_pct" && p.offer_value ? (
-                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${isSelected ? "bg-white/20 text-white" : "bg-purple-100 text-purple-800"}`}>
-                              2DA AL {p.offer_value}%
-                            </span>
-                          ) : (
-                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] ${isSelected ? "bg-white/20 text-white" : "bg-green-100 text-green-800"}`}>
-                              OFERTA
-                            </span>
-                          )
-                        ) : null}
-                      </div>
-
-                      <p className={`text-xs mt-0.5 ${isSelected ? "text-white/80" : "text-neutral-600"}`}>
-                        SKU: {p.sku ?? "—"}
-                        {" · "}
-                        {p.stock !== undefined ? <>Stock: {p.stock ?? "—"}</> : null}
-                        {p.stock !== undefined ? " · " : " · "}
-                        {p.has_offer ? (
-                          p.offer_type === "nxm" && p.qty_buy && p.qty_pay ? (
-                            <span className={`font-semibold ${isSelected ? "text-white" : "text-purple-700"}`}>
-                              Llevá {p.qty_buy} pagá {p.qty_pay}
-                            </span>
-                          ) : p.offer_type === "second_unit_pct" && p.offer_value ? (
-                            <span className={`font-semibold ${isSelected ? "text-white" : "text-purple-700"}`}>
-                              2da unidad al {p.offer_value}% de descuento
-                            </span>
-                          ) : (
-                            <>
-                              <span className={`font-semibold ${isSelected ? "text-white" : "text-green-700"}`}>
-                                ${Number(p.effective_price ?? 0).toFixed(2)}
-                              </span>{" "}
-                              <span className={`line-through ml-1 ${isSelected ? "text-white/60" : "text-neutral-500"}`}>
-                                ${Number(p.price ?? 0).toFixed(2)}
-                              </span>
-                            </>
-                          )
-                        ) : (
-                          <>${Number(p.price ?? 0).toFixed(2)}</>
-                        )}
-                      </p>
-                    </div>
-
-                    <button
-                      onClick={() => addToCartMaybeWeighted(p)}
-                      className={`shrink-0 rounded border px-3 py-2 text-xs font-medium ${isSelected ? "border-white/40 text-white hover:bg-white/10" : "hover:bg-neutral-100"}`}
-                      title="Agregar al carrito"
+                    <div
+                      key={p.id}
+                      ref={(el) => { resultItemRefs.current[idx] = el; }}
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`sj-pos-result ${isSelected ? "is-sel" : ""}`}
+                      onMouseEnter={() => { hasNavigatedRef.current = true; setSelectedResultIdx(idx); }}
                     >
-                      Agregar
-                    </button>
-                  </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium leading-snug" title={p.name}><HighlightText text={p.name} query={search} /></span>
+                          {p.is_weighted ? <span className="sj-tag sj-tag-info">Pesable</span> : null}
+                          {p.has_offer ? (
+                            p.offer_type === "nxm" && p.qty_buy && p.qty_pay ? <span className="sj-tag sj-tag-oferta">{p.qty_buy}x{p.qty_pay}</span>
+                            : p.offer_type === "second_unit_pct" && p.offer_value ? <span className="sj-tag sj-tag-oferta">2da al {p.offer_value}%</span>
+                            : <span className="sj-tag sj-tag-oferta">Oferta</span>
+                          ) : null}
+                        </div>
+                        <div className="sj-pos-result-meta num">
+                          <span>{p.sku ?? "Sin código"}</span>
+                          {p.stock !== undefined ? <span>Stock {p.stock ?? "—"}</span> : null}
+                          {p.has_offer && !(p.offer_type === "nxm" || p.offer_type === "second_unit_pct") ? (
+                            <span><b>{formatARS(p.effective_price)}</b> <s>{formatARS(p.price)}</s></span>
+                          ) : (
+                            <b>{formatARS(p.price)}</b>
+                          )}
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => addToCartMaybeWeighted(p)} className="sj-btn h-8 shrink-0" title="Agregar al carrito">Agregar</button>
+                    </div>
                   );
-                })
+                })}
+              </div>
+            )}
+          </div>
+
+          {saleFeedback && (
+            <div className="sj-pos-feedback num" role="status">
+              <Icon name="check" size={16} />
+              <span>Última venta <b>{formatARS(saleFeedback.total)}</b>
+                {saleFeedback.method === "efectivo" ? <> · pagó {formatARS(saleFeedback.totalPaid)}</> : null}</span>
+              {saleFeedback.method === "efectivo" && saleFeedback.change > 0 && (
+                <span className="ml-auto">Vuelto <b className="precio text-xl">{formatARS(saleFeedback.change)}</b></span>
               )}
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* DERECHA */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* Carrito */}
-          <div className="rounded-xl border bg-white p-4 shadow-sm">
-            <div className="flex flex-col gap-3 mb-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="font-medium">
-                Carrito{" "}
-                {totalItems > 0 && (
-                  <span className="text-sm text-gray-500">({totalItems} ítems)</span>
-                )}
-              </h2>
-
-              <div className="inline-flex items-baseline justify-between gap-2 rounded-lg text-white px-4 py-2 sm:justify-start" style={{background:"#1A5FA8"}}>
-                <span className="text-xs font-medium">TOTAL</span>
-                <span className="text-4xl font-bold">${formattedTotal}</span>
+          <div className="sj-pos-cart">
+            {items.length === 0 ? (
+              <div className="sj-pos-empty">
+                <Icon name="scan-barcode" size={28} />
+                <p>Escaneá un producto o escribí su nombre para empezar la venta.</p>
               </div>
-            </div>
-
-            <div className="border rounded-md overflow-x-auto overflow-y-auto max-h-[32vh]">
-              {items.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-neutral-500">
-                  Todavía no agregaste productos.
-                </p>
-              ) : (
-                <table className="w-full table-fixed text-sm">
-                  <thead>
-                    <tr className="border-b text-left">
-                      <th className="sticky top-0 z-30 bg-gray-50 py-2 px-2">Producto</th>
-                      <th className="sticky top-0 z-30 bg-gray-50 py-2 px-1 text-right w-24">Cant.</th>
-                      <th className="sticky top-0 z-30 bg-gray-50 py-2 px-2 text-right w-24">Importe</th>
-                      <th className="sticky top-0 z-30 bg-gray-50 py-2 px-1 text-right w-9"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((it) => (
+            ) : (
+              <table className="sj-pos-table">
+                <thead>
+                  <tr>
+                    <th className="w-8">#</th>
+                    <th>Producto</th>
+                    <th className="w-[112px]">Cantidad</th>
+                    <th className="sj-r w-[104px]">Precio</th>
+                    <th className="sj-r w-[96px] sj-col-desc">Descuento</th>
+                    <th className="sj-r w-[112px]">Importe</th>
+                    <th className="w-10"><span className="sr-only">Quitar</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((it, rowIdx) => {
+                    const lineTotal = calcLineTotal(it as any);
+                    const baseTotal = it.has_offer ? calcBaseLineTotal(it as any) : lineTotal;
+                    const discount = it.has_offer ? Math.max(0, round2(baseTotal - lineTotal)) : 0;
+                    const listPrice = it.has_offer ? Number(it.base_unit_price ?? it.unit_price) : Number(it.unit_price);
+                    return (
                       <tr
                         key={lineKey(it)}
                         ref={(el) => { cartRowRefs.current[lineKey(it)] = el; }}
-                        className={`border-b last:border-0 transition-colors duration-[1200ms] ${
-                          lineKey(it) === lastAddedKey ? "bg-amber-100" : "bg-transparent"
-                        }`}
+                        className={lineKey(it) === lastAddedKey ? "is-new" : undefined}
                       >
-                        <td className="py-2 px-2">
-                          <span className="block break-words">{it.name}</span>
-                          {it.qty > 1 && !(it as any).is_weighted && !it.qty_buy && (
-                            <span className="block text-xs text-neutral-500">
-                              {it.qty} × ${Number(it.unit_price).toFixed(2)}
-                            </span>
-                          )}
-                          {it.has_offer && (
-                            it.qty_buy && it.qty_pay ? (
-                              <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-purple-100 text-purple-800 font-semibold">
-                                {it.qty_buy}X{it.qty_pay}
-                              </span>
-                            ) : it.qty_buy === 2 && it.promo_pct ? (
-                              <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-purple-100 text-purple-800 font-semibold">
-                                2DA AL {it.promo_pct}%
-                              </span>
-                            ) : (
-                              <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-green-100 text-green-800">
-                                OFERTA
-                              </span>
-                            )
-                          )}
-                          {(it as any).is_weighted && !(it as any).is_balanza && (
-                            <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-blue-100 text-blue-800">
-                              PESABLE
-                            </span>
-                          )}
-                          {(it as any).is_balanza && (
-                            <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-purple-100 text-purple-800">
-                              BALANZA
-                            </span>
-                          )}
-                          {it.unit_price === 0 && !(it as any).is_balanza && (
-                            <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-red-100 text-red-700 font-semibold">
-                              ⚠ SIN PRECIO
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-2 px-1">
-                          <div className="flex items-center justify-end gap-0.5">
-                            <button
-                              type="button"
-                              className="w-4 h-4 shrink-0 rounded border border-neutral-200 text-[10px] leading-none text-neutral-400 hover:text-neutral-700 hover:border-neutral-400 disabled:opacity-40"
-                              onClick={() => {
-                                if ((it as any).is_balanza) return;
-                                if ((it as any).is_weighted) {
-                                  const snap = it;
-                                  setWeightModal({
-                                    productName: snap.name,
-                                    pricePerKg: snap.unit_price,
-                                    defaultGrams: 50,
-                                    label: "Restar gramos",
-                                    onConfirm: (grams) => {
-                                      setWeightModal(null);
-                                      updateQty(lineKey(snap), snap.qty - grams);
-                                    },
-                                  });
-                                  return;
-                                }
-                                updateQty(lineKey(it), it.qty - 1);
-                              }}
-                              disabled={(it as any).is_balanza}
-                            >
-                              -
-                            </button>
-
-                            {(it as any).is_balanza ? (
-                              <span className="w-11 text-center text-sm font-semibold">1</span>
-                            ) : (it as any).is_weighted ? (
-                              <span className="w-11 text-center text-sm font-semibold">{it.qty}g</span>
-                            ) : (
-                              <input
-                                type="number"
-                                min={1}
-                                className="pos-qty-input w-11 rounded border text-center text-sm font-semibold"
-                                value={it.qty}
-                                onChange={(e) => {
-                                  const n = parseInt(e.target.value, 10);
-                                  updateQty(lineKey(it), Number.isFinite(n) ? n : 1);
-                                }}
-                              />
+                        <td className="sj-pos-n num">{rowIdx + 1}</td>
+                        <td>
+                          <div className="sj-pos-name">
+                            {it.name}
+                            {it.has_offer && (
+                              it.qty_buy && it.qty_pay ? <span className="sj-tag sj-tag-oferta">{it.qty_buy}x{it.qty_pay}</span>
+                              : it.qty_buy === 2 && it.promo_pct ? <span className="sj-tag sj-tag-oferta">2da al {it.promo_pct}%</span>
+                              : <span className="sj-tag sj-tag-oferta">Oferta</span>
                             )}
-
-                            <button
-                              type="button"
-                              className="w-4 h-4 shrink-0 rounded border border-neutral-200 text-[10px] leading-none text-neutral-400 hover:text-neutral-700 hover:border-neutral-400 disabled:opacity-40"
-                              onClick={() => {
-                                if ((it as any).is_balanza) return;
-                                if ((it as any).is_weighted) {
-                                  const snap = it;
-                                  setWeightModal({
-                                    productName: snap.name,
-                                    pricePerKg: snap.unit_price,
-                                    defaultGrams: 50,
-                                    label: "Sumar gramos",
-                                    onConfirm: (grams) => {
-                                      setWeightModal(null);
-                                      updateQty(lineKey(snap), snap.qty + grams);
-                                    },
-                                  });
-                                  return;
-                                }
-                                updateQty(lineKey(it), it.qty + 1);
-                              }}
-                              disabled={(it as any).is_balanza}
-                            >
-                              +
-                            </button>
+                            {(it as any).is_weighted && !(it as any).is_balanza && <span className="sj-tag sj-tag-info">Pesable</span>}
+                            {(it as any).is_balanza && <span className="sj-tag sj-tag-info">Balanza</span>}
+                            {it.unit_price === 0 && !(it as any).is_balanza && <span className="sj-tag sj-tag-error">Sin precio</span>}
                           </div>
+                          <div className="sj-pos-code num">{it.sku ?? ""}</div>
                         </td>
-
-                        <td className="py-2 px-2 text-right">
-                          {it.has_offer ? (
-                            <div className="inline-block text-right">
-                              <div className="text-xs text-neutral-500 line-through">
-                                ${calcBaseLineTotal(it as any).toFixed(2)}
-                              </div>
-                              <div className="font-semibold text-green-700">
-                                ${calcLineTotal(it as any).toFixed(2)}
-                              </div>
-                            </div>
+                        <td>
+                          {(it as any).is_balanza ? (
+                            <span className="num text-[#5B6470]">1</span>
                           ) : (
-                            <span>${calcLineTotal(it as any).toFixed(2)}</span>
+                            <div className="sj-qty">
+                              <button
+                                type="button"
+                                aria-label={`Restar ${it.name}`}
+                                onClick={() => {
+                                  if ((it as any).is_weighted) {
+                                    const snap = it;
+                                    setWeightModal({
+                                      productName: snap.name,
+                                      pricePerKg: snap.unit_price,
+                                      defaultGrams: 50,
+                                      label: "Restar gramos",
+                                      onConfirm: (grams) => {
+                                        setWeightModal(null);
+                                        updateQty(lineKey(snap), snap.qty - grams);
+                                      },
+                                    });
+                                    return;
+                                  }
+                                  updateQty(lineKey(it), it.qty - 1);
+                                }}
+                              >
+                                <Icon name="minus" size={14} />
+                              </button>
+                              {(it as any).is_weighted ? (
+                                <span className="sj-qty-v num">{it.qty} g</span>
+                              ) : (
+                                <input
+                                  type="number"
+                                  min={1}
+                                  aria-label={`Cantidad de ${it.name}`}
+                                  className="pos-qty-input sj-qty-v num"
+                                  value={it.qty}
+                                  onChange={(e) => {
+                                    const n = parseInt(e.target.value, 10);
+                                    updateQty(lineKey(it), Number.isFinite(n) ? n : 1);
+                                  }}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Sumar ${it.name}`}
+                                onClick={() => {
+                                  if ((it as any).is_weighted) {
+                                    const snap = it;
+                                    setWeightModal({
+                                      productName: snap.name,
+                                      pricePerKg: snap.unit_price,
+                                      defaultGrams: 50,
+                                      label: "Sumar gramos",
+                                      onConfirm: (grams) => {
+                                        setWeightModal(null);
+                                        updateQty(lineKey(snap), snap.qty + grams);
+                                      },
+                                    });
+                                    return;
+                                  }
+                                  updateQty(lineKey(it), it.qty + 1);
+                                }}
+                              >
+                                <Icon name="plus" size={14} />
+                              </button>
+                            </div>
                           )}
                         </td>
-
-                        <td className="py-2 px-1 text-right">
-                          <button
-                            type="button"
-                            className="w-7 h-7 rounded border text-red-600 hover:bg-red-50"
-                            onClick={() => removeItem(lineKey(it))}
-                            title="Quitar"
-                            aria-label="Quitar producto"
-                          >
-                            ✕
+                        <td className="sj-r num">
+                          {formatNumberAR(listPrice)}{(it as any).is_weighted && !(it as any).is_balanza ? <small className="text-[#5B6470]"> /kg</small> : null}
+                        </td>
+                        <td className="sj-r num sj-col-desc text-[#1E7D3A]">{discount > 0 ? `− ${formatNumberAR(discount)}` : ""}</td>
+                        <td className="sj-r num sj-pos-imp">{formatNumberAR(lineTotal)}</td>
+                        <td className="sj-pos-del">
+                          <button type="button" onClick={() => removeItem(lineKey(it))} title="Quitar" aria-label={`Quitar ${it.name}`}>
+                            <Icon name="x" size={16} />
                           </button>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
 
-          {/* Pago */}
-          <div className="rounded-xl border bg-white p-3 shadow-sm">
-            <div className="flex flex-wrap items-end gap-3">
-              <h2 className="font-medium shrink-0">Pago</h2>
+          <div className="sj-pos-fkeys">
+            <button type="button" className="sj-fk" onClick={holdCart} title="Poner el carrito en espera">
+              <Icon name="pause" size={16} />En espera
+            </button>
+            {holds.length > 0 && (
+              <button type="button" className="sj-fk" onClick={() => setShowHolds(true)}>
+                <Icon name="clipboard" size={16} />Retomar <span className="sj-fk-count bg-[#1A5FA8]">{holds.length}</span>
+              </button>
+            )}
+            <button type="button" className="sj-fk" onClick={() => { setShowRecentSales(true); void loadRecentSales(); }} title="Ventas del día de esta caja, para reimprimir o anular">
+              <Icon name="receipt" size={16} />Últimas ventas
+            </button>
+            <button type="button" className="sj-fk" data-testid="offline-panel-button" onClick={() => setShowOfflinePanel(true)} title="Ventas guardadas en esta caja: pendientes, enviadas y con error">
+              <Icon name="cloud-up" size={16} /><span className="sj-fk-opt">Ventas sin conexión</span>{pendingCount > 0 ? <span className="sj-fk-count bg-[#5B3FA0]">{pendingCount} sin enviar</span> : null}
+            </button>
+            {failedSales.length > 0 && (
+              <button type="button" className="sj-fk text-[#9F1239]" onClick={() => setShowFailedSales(true)}>
+                <Icon name="alert-triangle" size={16} />Con error <span className="sj-fk-count bg-[#9F1239]">{failedSales.length}</span>
+              </button>
+            )}
+            <div className="flex-1" />
+            <button type="button" className="sj-fk text-[#9F1239]" disabled={items.length === 0} onClick={() => setShowCancelConfirm(true)}>
+              <Icon name="trash" size={16} />Cancelar venta <kbd>F6</kbd>
+            </button>
+          </div>
+        </section>
 
-              <div className="flex flex-col gap-1 shrink-0">
-                <label className="text-xs font-medium text-neutral-600">Método</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="rounded border px-2 py-2 text-sm w-full sm:w-36 sm:py-1.5"
-                >
-                  <option value="efectivo">Efectivo</option>
-                  <option value="debito">Débito</option>
+        {/* ===== COBRO: total, medio de pago y confirmación ===== */}
+        <aside className="sj-pos-cobro" aria-label="Cobro">
+          <div className="sj-etiqueta">
+            <div className="sj-etiqueta-lbl">
+              <span>Total a cobrar</span>
+              <span className="num">{items.length > 0 ? `${items.length} producto${items.length !== 1 ? "s" : ""}, ${totalItems} unidad${totalItems !== 1 ? "es" : ""}` : ""}</span>
+            </div>
+            <div className="sj-etiqueta-total precio" data-testid="pos-total" aria-label={`Total ${formatARS(total)}`}>
+              <span className="s">$</span>{splitARS(total)[0]}<span className="c">,{splitARS(total)[1]}</span>
+            </div>
+            {cartSavings > 0 && <div className="sj-etiqueta-ahorro num">Ahorro en ofertas: {formatARS(cartSavings)}</div>}
+          </div>
 
-                  {!quickMode && (
-                    <>
-                      {MOSTRAR_CREDITO_CUENTA_CORRIENTE && (
-                        <option value="credito">Crédito</option>
-                      )}
-                      <option value="mp">Mercado Pago</option>
-                      {MOSTRAR_CREDITO_CUENTA_CORRIENTE && (
-                        <option value="cuenta_corriente">Cuenta corriente</option>
-                      )}
-                      <option value="mixto">Mixto (varios métodos)</option>
-                    </>
-                  )}
-                </select>
+          <div className="sj-pos-cobro-body">
+            <div>
+              <span className="sj-lbl" id="pos-medio-lbl">Medio de pago</span>
+              <div className="sj-medios" role="radiogroup" aria-labelledby="pos-medio-lbl">
+                {payOptions.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentMethod === o.value}
+                    className={`sj-medio ${paymentMethod === o.value ? "is-on" : ""}`}
+                    onClick={() => {
+                      setPaymentMethod(o.value);
+                      if (o.value === "efectivo") setTimeout(() => cashInputRef.current?.focus(), 0);
+                    }}
+                  >
+                    <b>{o.label}</b>{o.key ? <kbd>{o.key}</kbd> : null}
+                  </button>
+                ))}
               </div>
-
-              {/* EFECTIVO */}
-              {paymentMethod === "efectivo" && (
-                <>
-                  <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
-                    <label className="text-xs font-medium text-neutral-600">Con cuánto paga</label>
-                    <input
-                      ref={cashInputRef}
-                      type="number"
-                      className="w-full rounded-md border px-3 py-2 text-right text-2xl font-semibold placeholder:text-neutral-400 placeholder:font-normal"
-                      value={cashGivenStr}
-                      placeholder="0"
-                      onChange={(e) => setCashGivenStr(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          if (canConfirmNow()) {
-                            e.preventDefault();
-                            tryConfirmSale();
-                          }
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 flex-1 min-w-[140px]">
-                    <label className="text-xs font-medium text-neutral-600">Vuelto</label>
-                    <input
-                      readOnly
-                      className="w-full rounded border bg-neutral-50 px-2 py-2 text-right text-2xl font-bold text-emerald-700"
-                      value={change.toFixed(2)}
-                    />
-                  </div>
-                </>
-              )}
             </div>
 
-            {paymentMethod === "efectivo" && missing > 0 && (
-              <div className="mt-2 text-sm text-red-600">
-                Falta cobrar: ${missing.toFixed(2)}
-              </div>
+            {/* EFECTIVO */}
+            {paymentMethod === "efectivo" && (
+              <>
+                <div className="sj-paga">
+                  <label className="sj-campo">
+                    <span className="sj-lbl">Paga con</span>
+                    <span className="sj-campo-box sj-campo-foco">
+                      <span className="text-[#5B6470]">$</span>
+                      <input
+                        ref={cashInputRef}
+                        type="number"
+                        inputMode="decimal"
+                        className="sj-campo-input precio"
+                        value={cashGivenStr}
+                        placeholder="0"
+                        onChange={(e) => setCashGivenStr(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            if (canConfirmNow()) {
+                              e.preventDefault();
+                              tryConfirmSale();
+                            }
+                          }
+                        }}
+                      />
+                    </span>
+                  </label>
+                  <div className="sj-campo">
+                    <span className="sj-lbl">Vuelto</span>
+                    <span className="sj-campo-box sj-vuelto" aria-live="polite">
+                      <span>$</span><span className="precio sj-campo-valor">{formatNumberAR(change)}</span>
+                    </span>
+                  </div>
+                </div>
+                {items.length > 0 && (
+                  <div className="sj-montos" aria-label="Montos rápidos: completan con cuánto paga, no cobran">
+                    <button type="button" onClick={() => setCashGivenStr(String(round2(total)))}>Justo</button>
+                    {cashSuggestions.map((v) => (
+                      <button key={v} type="button" className="num" onClick={() => setCashGivenStr(String(v))}>{formatARS(v, { decimals: 0 })}</button>
+                    ))}
+                  </div>
+                )}
+                {missing > 0 && cashGivenNum > 0 && (
+                  <div className="sj-falta num">Falta cobrar {formatARS(missing)}</div>
+                )}
+              </>
             )}
 
             {/* DÉBITO / CRÉDITO / MP / CUENTA */}
-            {(paymentMethod === "debito" ||
-              paymentMethod === "credito" ||
-              paymentMethod === "mp" ||
-              paymentMethod === "cuenta_corriente") && (
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">
-                    Monto ({paymentLabel(paymentMethod)})
+            {(paymentMethod === "debito" || paymentMethod === "credito" || paymentMethod === "mp" || paymentMethod === "cuenta_corriente") && (
+              <>
+                <div className="sj-paga">
+                  <label className="sj-campo">
+                    <span className="sj-lbl">Monto ({paymentLabel(paymentMethod)})</span>
+                    <span className="sj-campo-box sj-campo-foco">
+                      <span className="text-[#5B6470]">$</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        className="sj-campo-input precio"
+                        value={paymentMethod === "debito" ? debitAmount : paymentMethod === "credito" ? creditAmount : paymentMethod === "mp" ? mpAmount : accountAmount}
+                        onChange={(e) => {
+                          const v = Number(String(e.target.value).replace(",", "."));
+                          const n = Number.isFinite(v) ? v : 0;
+                          if (paymentMethod === "debito") setDebitAmount(n);
+                          if (paymentMethod === "credito") setCreditAmount(n);
+                          if (paymentMethod === "mp") setMpAmount(n);
+                          if (paymentMethod === "cuenta_corriente") setAccountAmount(n);
+                        }}
+                      />
+                    </span>
                   </label>
-                  <input
-                    type="number"
-                    className="w-full rounded-md border px-3 py-3 text-right text-xl"
-                    value={
-                      paymentMethod === "debito"
-                        ? debitAmount
-                        : paymentMethod === "credito"
-                        ? creditAmount
-                        : paymentMethod === "mp"
-                        ? mpAmount
-                        : accountAmount
-                    }
-                    onChange={(e) => {
-                      const v = Number(String(e.target.value).replace(",", "."));
-                      const n = Number.isFinite(v) ? v : 0;
-                      if (paymentMethod === "debito") setDebitAmount(n);
-                      if (paymentMethod === "credito") setCreditAmount(n);
-                      if (paymentMethod === "mp") setMpAmount(n);
-                      if (paymentMethod === "cuenta_corriente") setAccountAmount(n);
-                    }}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">Estado</label>
-                  <div className="w-full rounded border bg-neutral-50 px-3 py-3 text-right text-xl">
-                    {missing > 0 ? (
-                      <span className="text-red-600">Falta ${missing.toFixed(2)}</span>
-                    ) : (
-                      <span className="text-green-700">OK</span>
-                    )}
+                  <div className="sj-campo">
+                    <span className="sj-lbl">Estado</span>
+                    <span className={`sj-campo-box ${missing > 0 ? "sj-estado-falta" : "sj-vuelto"}`}>
+                      <span className="num font-semibold">{missing > 0 ? `Falta ${formatARS(missing)}` : "Monto completo"}</span>
+                    </span>
                   </div>
                 </div>
-              </div>
+                {paymentMethod !== "cuenta_corriente" && (
+                  <p className="sj-nota-pago">
+                    <Icon name="alert-triangle" size={14} />
+                    {isOnline
+                      ? "Registrar la venta no confirma el cobro: verificá que el posnet o Mercado Pago lo haya aprobado."
+                      : "Sin conexión: la venta se guarda en esta caja, pero el cobro electrónico se verifica en el posnet o en Mercado Pago."}
+                  </p>
+                )}
+              </>
             )}
 
             {/* MIXTO */}
             {paymentMethod === "mixto" && (
-              <div className="mt-3 space-y-3">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium">Efectivo</label>
-                    <input
-                      type="number"
-                      className="w-full rounded-md border px-3 py-2 text-right"
-                      value={cashGivenStr}
-                      onChange={(e) => setCashGivenStr(e.target.value)}
-                      placeholder="0"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium">Débito</label>
-                    <input
-                      type="number"
-                      className="w-full rounded-md border px-3 py-2 text-right"
-                      value={debitAmount}
-                      onChange={(e) => setDebitAmount(Number(String(e.target.value).replace(",", ".")) || 0)}
-                      placeholder="0"
-                    />
-                  </div>
-
+              <div className="space-y-2">
+                <div className="sj-mixto">
+                  <label className="sj-campo"><span className="sj-lbl">Efectivo</span>
+                    <input type="number" inputMode="decimal" className="sj-mixto-input num" value={cashGivenStr} onChange={(e) => setCashGivenStr(e.target.value)} placeholder="0" />
+                  </label>
+                  <label className="sj-campo"><span className="sj-lbl">Débito</span>
+                    <input type="number" inputMode="decimal" className="sj-mixto-input num" value={debitAmount} onChange={(e) => setDebitAmount(Number(String(e.target.value).replace(",", ".")) || 0)} placeholder="0" />
+                  </label>
                   {MOSTRAR_CREDITO_CUENTA_CORRIENTE && (
-                    <div className="space-y-1">
-                      <label className="text-sm font-medium">Crédito</label>
-                      <input
-                        type="number"
-                        className="w-full rounded-md border px-3 py-2 text-right"
-                        value={creditAmount}
-                        onChange={(e) => setCreditAmount(Number(String(e.target.value).replace(",", ".")) || 0)}
-                        placeholder="0"
-                      />
-                    </div>
+                    <label className="sj-campo"><span className="sj-lbl">Crédito</span>
+                      <input type="number" inputMode="decimal" className="sj-mixto-input num" value={creditAmount} onChange={(e) => setCreditAmount(Number(String(e.target.value).replace(",", ".")) || 0)} placeholder="0" />
+                    </label>
                   )}
-
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium">Mercado Pago</label>
-                    <input
-                      type="number"
-                      className="w-full rounded-md border px-3 py-2 text-right"
-                      value={mpAmount}
-                      onChange={(e) => setMpAmount(Number(String(e.target.value).replace(",", ".")) || 0)}
-                      placeholder="0"
-                    />
-                  </div>
-
+                  <label className="sj-campo"><span className="sj-lbl">Mercado Pago</span>
+                    <input type="number" inputMode="decimal" className="sj-mixto-input num" value={mpAmount} onChange={(e) => setMpAmount(Number(String(e.target.value).replace(",", ".")) || 0)} placeholder="0" />
+                  </label>
                   {MOSTRAR_CREDITO_CUENTA_CORRIENTE && (
-                    <div className="space-y-1 md:col-span-2">
-                      <label className="text-sm font-medium">Cuenta corriente</label>
-                      <input
-                        type="number"
-                        className="w-full rounded-md border px-3 py-2 text-right"
-                        value={accountAmount}
-                        onChange={(e) => setAccountAmount(Number(String(e.target.value).replace(",", ".")) || 0)}
-                        placeholder="0"
-                      />
-                    </div>
+                    <label className="sj-campo"><span className="sj-lbl">Cuenta corriente</span>
+                      <input type="number" inputMode="decimal" className="sj-mixto-input num" value={accountAmount} onChange={(e) => setAccountAmount(Number(String(e.target.value).replace(",", ".")) || 0)} placeholder="0" />
+                    </label>
                   )}
                 </div>
-
-                <div className="text-sm">
-                  <div className="flex justify-between">
-                    <span>Total a cobrar:</span>
-                    <span className="font-semibold">${total.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Total cobrado:</span>
-                    <span className="font-semibold">${totalPaid.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Vuelto:</span>
-                    <span className="font-semibold">${change.toFixed(2)}</span>
-                  </div>
-                  {missing > 0 && (
-                    <div className="mt-1 text-red-600 font-semibold">
-                      Falta cobrar: ${missing.toFixed(2)}
-                    </div>
-                  )}
-                </div>
+                <dl className="sj-mixto-res num">
+                  <div><dt>Total a cobrar</dt><dd>{formatARS(total)}</dd></div>
+                  <div><dt>Total cobrado</dt><dd>{formatARS(totalPaid)}</dd></div>
+                  <div><dt>Vuelto</dt><dd className="text-[#1E7D3A]">{formatARS(change)}</dd></div>
+                </dl>
+                {missing > 0 && <div className="sj-falta num">Falta cobrar {formatARS(missing)}</div>}
+                <p className="sj-nota-pago">
+                  <Icon name="alert-triangle" size={14} />La parte electrónica se verifica en el posnet o en Mercado Pago.
+                </p>
               </div>
             )}
 
-            {/* Notas: se ocultan en modo rápido, y detrás de un link salvo que se usen */}
+            {/* Notas: detrás de un enlace salvo que se usen */}
             {!quickMode && (
-              <div className="mt-3">
+              <div>
                 {showNotes ? (
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium">Notas</label>
+                  <label className="sj-campo">
+                    <span className="sj-lbl">Nota de la venta</span>
                     <textarea
                       autoFocus
                       rows={2}
-                      className="w-full rounded border px-3 py-2 text-sm"
+                      className="w-full text-sm"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Ej: Pago mixto, datos de tarjeta, cliente de cuenta corriente..."
+                      placeholder="Ej.: datos de la tarjeta, cliente de cuenta corriente…"
                     />
-                    <div className="text-xs text-gray-500">
-                      Tip: si estás escribiendo, usá <b>Ctrl+Enter</b> para confirmar.
-                    </div>
-                  </div>
+                    <span className="text-xs text-[#5B6470]">Mientras escribís, <kbd>Ctrl</kbd> + <kbd>Enter</kbd> cobra.</span>
+                  </label>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowNotes(true)}
-                    className="text-xs text-blue-600 hover:underline"
-                  >
-                    + Agregar nota
+                  <button type="button" onClick={() => setShowNotes(true)} className="sj-link">
+                    <Icon name="file" size={14} />Escribir una nota
                   </button>
                 )}
               </div>
             )}
-
-            {/* Fase 4.1: el botón se monta siempre (aunque el carrito esté vacío)
-                para que al recargar resuelva una venta que quedó «Confirmando…». */}
-            {(
-              <div className={items.length > 0 ? "mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" : ""}>
-                {items.length > 0 && (
-                <div className="text-xs text-gray-500">
-                  Enter confirma (si no estás escribiendo) · Ctrl+Enter confirma siempre
-                </div>
-                )}
-
-                <ConfirmSaleButton
-                  items={items.map(cartItemForConfirm)}
-                  total={total}
-                  payment={{
-                    method: paymentMethod,
-                    total_paid: totalPaid,
-                    change,
-                    breakdown: {
-                      cash: cashGivenNum || undefined,
-                      debit: debitAmount || undefined,
-                      credit: creditAmount || undefined,
-                      mp: mpAmount || undefined,
-                      account: accountAmount || undefined,
-                    },
-                    notes: notes || undefined,
-                  }}
-                  onConfirmed={(saleId) => {
-                    clearPendingUndo();
-                    showSaleFeedback({
-                      total,
-                      totalPaid,
-                      method: paymentMethod,
-                      change,
-                      items: totalItems,
-                      saleId,
-                    });
-
-                    setItems([]);
-                    setResults([]);
-                    setSearch("");
-
-                    setPaymentMethod("efectivo");
-                    setCashGivenStr("");
-                    setDebitAmount(0);
-                    setCreditAmount(0);
-                    setMpAmount(0);
-                    setAccountAmount(0);
-                    setNotes("");
-                    setShowNotes(false);
-
-                    setTimeout(() => searchInputRef.current?.focus(), 0);
-                  }}
-                  storeId={selectedStoreId}
-                  storeName={stores.find(s => s.id === selectedStoreId)?.name ?? "Super Juampy"}
-                  isOnline={isOnline}
-                  onQueued={updatePending}
-                  registerId={selectedRegisterId}
-                />
-              </div>
-            )}
           </div>
-        </div>
+
+          {/* Fase 4.1: el botón se monta siempre (aunque el carrito esté vacío)
+              para que al recargar resuelva una venta que quedó «Confirmando…». */}
+          <div className="sj-pos-cobrar">
+            <ConfirmSaleButton
+              items={items.map(cartItemForConfirm)}
+              total={total}
+              payment={{
+                method: paymentMethod,
+                total_paid: totalPaid,
+                change,
+                breakdown: {
+                  cash: cashGivenNum || undefined,
+                  debit: debitAmount || undefined,
+                  credit: creditAmount || undefined,
+                  mp: mpAmount || undefined,
+                  account: accountAmount || undefined,
+                },
+                notes: notes || undefined,
+              }}
+              onConfirmed={(saleId) => {
+                clearPendingUndo();
+                showSaleFeedback({
+                  total,
+                  totalPaid,
+                  method: paymentMethod,
+                  change,
+                  items: totalItems,
+                  saleId,
+                });
+
+                setItems([]);
+                setResults([]);
+                setSearch("");
+
+                setPaymentMethod("efectivo");
+                setCashGivenStr("");
+                setDebitAmount(0);
+                setCreditAmount(0);
+                setMpAmount(0);
+                setAccountAmount(0);
+                setNotes("");
+                setShowNotes(false);
+
+                setTimeout(() => searchInputRef.current?.focus(), 0);
+              }}
+              storeId={selectedStoreId}
+              storeName={stores.find(s => s.id === selectedStoreId)?.name ?? "Super Juampy"}
+              isOnline={isOnline}
+              onQueued={updatePending}
+              registerId={selectedRegisterId}
+            />
+            <div className="sj-pos-atajos">
+              <span><kbd>F2</kbd> efectivo</span>
+              <span><kbd>F3</kbd> buscar</span>
+              <span><kbd>+</kbd><kbd>−</kbd> cantidad</span>
+              <span><kbd>Supr</kbd> quitar último</span>
+              <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> cobrar</span>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatARS } from "@/lib/format";
 import { getFailedQueue, getQueue, getSyncedLog, type FailedSale, type QueuedSale, type SyncedSale } from "@/lib/offlineQueue";
 
 // Fase 4 — Estado de las ventas guardadas en esta caja: pendientes de enviar,
@@ -19,7 +20,7 @@ const REASON: Record<string, string> = {
   producto_inactivo: "producto desactivado",
 };
 
-const money = (n: number) => `$${(Number(n) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => formatARS(n);
 const when = (ms: number) =>
   new Date(ms).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -41,13 +42,13 @@ export default function OfflineSyncPanel({ refreshKey, onClose, onOpenFailed }: 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" data-testid="offline-panel">
-      <div className="max-h-[85vh] w-full max-w-[640px] overflow-y-auto rounded-2xl border bg-white p-5 shadow-2xl">
+      <div className="max-h-[85vh] w-full max-w-[640px] overflow-y-auto rounded-lg border bg-white p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Ventas guardadas en esta caja</h2>
           <button onClick={onClose} className="rounded-lg border px-3 py-1 text-sm">Cerrar</button>
         </div>
 
-        <h3 className="mb-1 text-sm font-semibold text-orange-800">⏳ Pendientes de enviar ({pending.length})</h3>
+        <h3 className="mb-1 text-sm font-semibold text-[#5B3FA0]">Pendientes de enviar ({pending.length})</h3>
         {pending.length === 0 ? (
           <p className="mb-4 text-sm text-neutral-500">No hay ventas esperando conexión.</p>
         ) : (
@@ -64,7 +65,7 @@ export default function OfflineSyncPanel({ refreshKey, onClose, onOpenFailed }: 
           </ul>
         )}
 
-        <h3 className="mb-1 text-sm font-semibold text-red-700">⚠️ Con error ({failed.length})</h3>
+        <h3 className="mb-1 text-sm font-semibold text-[#9F1239]">Con error ({failed.length})</h3>
         {failed.length === 0 ? (
           <p className="mb-4 text-sm text-neutral-500">Ninguna.</p>
         ) : (
@@ -83,7 +84,7 @@ export default function OfflineSyncPanel({ refreshKey, onClose, onOpenFailed }: 
           </div>
         )}
 
-        <h3 className="mb-1 text-sm font-semibold text-emerald-700">✅ Sincronizadas recientemente ({synced.length})</h3>
+        <h3 className="mb-1 text-sm font-semibold text-[#1E7D3A]">Enviadas recientemente ({synced.length})</h3>
         {synced.length === 0 ? (
           <p className="text-sm text-neutral-500">Todavía no se sincronizó ninguna venta offline en esta caja.</p>
         ) : (

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchWithTimeout, FetchTimeoutError } from "@/lib/fetchWithTimeout";
+import { formatARS } from "@/lib/format";
 import { unpricedNames, unpricedMessage } from "@/lib/unpricedItems";
 import { clearPendingConfirm, getPendingConfirm, setPendingConfirm, type PendingConfirm } from "@/lib/pendingConfirm";
 
@@ -318,57 +319,64 @@ export default function ConfirmSaleButton({
     }
   }
 
-  // Fase 4.1: montado siempre por la página; con el carrito vacío no se
-  // muestra, salvo mientras verifica una venta anterior.
-  if ((!items || items.length === 0) && !recovering) return null;
+  // Fase 4.1: montado siempre por la página. Fase 5: con el carrito vacío se
+  // muestra deshabilitado en el panel de cobro.
 
+  // Fase 5: el botón vive en el panel de cobro (ya no es una barra fija que
+  // tapa el pago). La confirmación muestra total, pagó y vuelto en grande.
+  const vuelto = payment?.change ?? 0;
   return (
     <>
       {showModal && (
-        <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:9998, display:"flex", alignItems:"center", justifyContent:"center" }}>
-          <div style={{ background:"#fff", borderRadius:16, padding:"24px 28px", maxWidth:340, width:"90%", boxShadow:"0 8px 32px rgba(0,0,0,0.2)" }}>
-            <h2 style={{ fontSize:18, fontWeight:500, marginBottom:16, color:"#111" }}>Confirmar venta</h2>
-            <div style={{ fontSize:14, color:"#555", marginBottom:8 }}>
-              <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
-                <span>Total</span><strong>${total.toFixed(2)}</strong>
-              </div>
-              <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
-                <span>Método</span><span>{METHOD_LABELS[payment?.method ?? ""] ?? payment?.method}</span>
-              </div>
-              <div style={{ display:"flex", justifyContent:"space-between" }}>
-                <span>Pagado</span><span>${(payment?.total_paid ?? 0).toFixed(2)}</span>
-              </div>
-              {(payment?.change ?? 0) > 0 && (
-                <div style={{ display:"flex", justifyContent:"space-between", marginTop:6, color:"#059669", fontWeight:500 }}>
-                  <span>Vuelto</span><span>${(payment?.change ?? 0).toFixed(2)}</span>
+        <div className="sj-modal-fondo">
+          <div className="sj-modal" role="dialog" aria-modal="true" aria-labelledby="sj-confirm-title">
+            <h2 id="sj-confirm-title" className="sj-modal-head" style={{ margin: 0 }}>Confirmar venta</h2>
+            <div className="sj-modal-body">
+              <dl style={{ margin: 0, display: "grid", gap: 8, fontSize: 15 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <dt style={{ color: "#5B6470" }}>Total</dt>
+                  <dd style={{ margin: 0 }} className="precio text-3xl">{formatARS(total)}</dd>
                 </div>
-              )}
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <dt style={{ color: "#5B6470" }}>Medio de pago</dt>
+                  <dd style={{ margin: 0, fontWeight: 600 }}>{METHOD_LABELS[payment?.method ?? ""] ?? payment?.method}</dd>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <dt style={{ color: "#5B6470" }}>Pagó</dt>
+                  <dd style={{ margin: 0 }} className="num">{formatARS(payment?.total_paid ?? 0)}</dd>
+                </div>
+                {vuelto > 0 && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", background: "#E6F4EA", color: "#1E7D3A", borderRadius: 6, padding: "8px 10px", marginTop: 4 }}>
+                    <dt style={{ fontWeight: 600 }}>Vuelto</dt>
+                    <dd style={{ margin: 0 }} className="precio text-4xl">{formatARS(vuelto)}</dd>
+                  </div>
+                )}
+              </dl>
             </div>
-            <div style={{ display:"flex", gap:10, marginTop:20 }}>
-              <button onClick={() => setShowModal(false)} style={{ flex:1, padding:"10px 0", borderRadius:8, border:"1px solid #ddd", background:"#fff", cursor:"pointer", fontSize:14 }}>
-                Cancelar
+            <div className="sj-modal-foot">
+              <button type="button" onClick={() => setShowModal(false)} className="sj-btn" style={{ flex: 1, height: 44 }}>
+                Volver <kbd>Esc</kbd>
               </button>
-              <button onClick={() => void confirmar()} style={{ flex:2, padding:"10px 0", borderRadius:8, border:"none", background:"#16a34a", color:"#fff", cursor:"pointer", fontSize:14, fontWeight:500 }}>
-                ✅ Confirmar
+              <button type="button" onClick={() => void confirmar()} className="sj-btn sj-btn-ok" style={{ flex: 2, height: 44, fontSize: 16, fontWeight: 700 }}>
+                Confirmar <kbd style={{ background: "rgba(255,255,255,.16)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>Enter</kbd>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t shadow-[0_-6px_12px_-6px_rgba(0,0,0,0.3)]">
-        <div className="max-w-4xl mx-auto p-4">
-          <button
-            type="button"
-            data-pos-confirm="1"
-            onClick={handleClick}
-            disabled={loading || !!recovering || items.length === 0}
-            className="w-full rounded-xl px-6 py-4 text-lg font-bold text-white bg-green-600 hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed shadow-xl"
-          >
-            {recovering ? "⏳ Verificando la venta anterior…" : items.length === 0 ? "Agregá productos para confirmar" : loading ? "Confirmando..." : `✅ Confirmar venta ($${total})`}
-          </button>
-        </div>
-      </div>
+      <button
+        type="button"
+        data-pos-confirm="1"
+        onClick={handleClick}
+        disabled={loading || !!recovering || items.length === 0}
+        className={`sj-cobrar ${recovering ? "is-verif" : ""}`}
+      >
+        {recovering ? "Verificando la venta anterior…"
+          : items.length === 0 ? "Agregá productos para cobrar"
+          : loading ? "Confirmando…"
+          : <>Cobrar <span className="precio">{formatARS(total)}</span> <kbd>Ctrl Enter</kbd></>}
+      </button>
     </>
   );
 }

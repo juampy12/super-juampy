@@ -12,22 +12,27 @@ const REFRESH_MS = 60_000;
 
 export default function CashShiftBanner({ registerId, isOnline }: { registerId?: string | null; isOnline: boolean }) {
   const [closed, setClosed] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const check = useCallback(async () => {
     if (!isOnline || !registerId) {
       setClosed(false);
+      setOpen(false);
       return;
     }
     try {
       const res = await fetch(`/api/cash-shifts?view=status&register_id=${encodeURIComponent(registerId)}`, { cache: "no-store" });
       if (!res.ok) {
         setClosed(false);
+        setOpen(false);
         return;
       }
       const j = (await res.json()) as { open?: boolean };
       setClosed(j.open === false);
+      setOpen(j.open === true);
     } catch {
       setClosed(false);
+      setOpen(false);
     }
   }, [isOnline, registerId]);
 
@@ -42,13 +47,15 @@ export default function CashShiftBanner({ registerId, isOnline }: { registerId?:
     };
   }, [check]);
 
+  // Fase 5: estado de la caja siempre visible en la barra del POS.
+  if (open) return <span className="sj-chip sj-chip-ok" data-testid="cash-open-chip">Caja abierta</span>;
   if (!closed) return null;
   return (
-    <div role="status" data-testid="cash-closed-banner" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <div role="status" data-testid="cash-closed-banner" className="flex flex-wrap items-center gap-2 rounded-md bg-[#FFF1D6] py-1 pl-3 pr-1 text-sm text-[#8A5300]">
       <span>
         <b>La caja no está abierta.</b> Podés seguir vendiendo, pero las ventas quedan fuera de turno hasta que abras la caja con el fondo.
       </span>
-      <Link href="/caja" className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white">Abrir caja</Link>
+      <Link href="/caja" className="sj-btn h-7 border-[#8A5300] bg-[#8A5300] px-3 text-white" style={{ minHeight: 0 }}>Abrir caja</Link>
     </div>
   );
 }

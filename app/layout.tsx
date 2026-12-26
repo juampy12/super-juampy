@@ -6,6 +6,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import HeaderNav from "./_components/HeaderNav";
+import AppFrame from "./_components/AppFrame";
 import { Toaster } from "react-hot-toast";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -43,12 +44,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.variable} ${precio.variable} ${inter.className} min-h-dvh bg-[#F3F4F6] text-[#1F2328]`}>
         <HeaderNav />
 
-        <div className="mx-auto max-w-6xl px-4 pb-4">
-          <div className="max-w-7xl mx-auto">{children}</div>
-
-          <Toaster position="bottom-center" containerStyle={{ bottom: 80 }} />
-          <JsonLd />
-        </div>
+        <AppFrame>{children}</AppFrame>
+        <Toaster position="bottom-center" containerStyle={{ bottom: 24 }} />
+        <JsonLd />
 
         <AIChat />
         <ServiceWorker />
