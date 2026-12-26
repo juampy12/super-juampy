@@ -7,6 +7,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const fullBleed = pathname === "/ventas";
   if (fullBleed) return <main id="contenido">{children}</main>;
+  // Un solo <main> por pantalla: lo pone este marco (las pantallas usan <div>).
   return (
     <main id="contenido" className="mx-auto w-full max-w-[1280px] px-4 pb-6">
       {children}

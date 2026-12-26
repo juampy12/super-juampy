@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { STORES as ALL_STORES } from "@/lib/stores";
+import { useStores } from "@/app/_components/useStores";
+import { formatARS } from "@/lib/format";
 import { getPosEmployee } from "@/lib/posSession";
 import { parseMoneyInput } from "@/lib/cashShift";
 
@@ -60,14 +61,12 @@ type CurrentState = {
   live: { expected_cash: number; cash_sales_net: number; sales_count: number } | null;
 };
 
-const STORES = ALL_STORES.map((s) => ({ id: s.id, name: s.short }));
 const DENOMS = [20000, 10000, 2000, 1000, 500, 200, 100, 50, 20, 10];
 
 function money(n: number | null | undefined) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return "—";
   const v = Number(n);
-  const txt = `$${Math.abs(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  return v <= -0.005 ? `−${txt}` : txt;
+  return formatARS(Math.abs(v) < 0.005 ? 0 : v);
 }
 
 function timeAR(ts: string | null | undefined) {
@@ -98,9 +97,9 @@ function MoneyInput(props: {
 }) {
   return (
     <label htmlFor={props.id} className="block">
-      <span className="mb-1 block text-sm font-medium text-neutral-700">{props.label}</span>
-      <div className="flex items-center rounded-xl border border-neutral-300 bg-white px-3 focus-within:border-black focus-within:ring-2 focus-within:ring-black/10">
-        <span className="text-neutral-400">$</span>
+      <span className="mb-1 block text-sm font-medium text-[#3B424B]">{props.label}</span>
+      <div className="flex items-center rounded-md border border-[#DADDE2] bg-white px-3 focus-within:border-[#1A5FA8] focus-within:ring-2 focus-within:ring-[#E8F0FA]">
+        <span className="text-[#68707C]">$</span>
         <input
           id={props.id}
           inputMode="decimal"
@@ -112,7 +111,7 @@ function MoneyInput(props: {
           onChange={(e) => props.onChange(e.target.value)}
         />
       </div>
-      {props.hint && <span className="mt-1 block text-xs text-neutral-500">{props.hint}</span>}
+      {props.hint && <span className="mt-1 block text-xs text-[#5B6470]">{props.hint}</span>}
     </label>
   );
 }
@@ -132,7 +131,7 @@ function ResultCard({ r, onDone }: { r: CloseResult; onDone?: () => void }) {
     ["Mercado Pago", r.mp],
   ];
   return (
-    <section className="overflow-hidden rounded-2xl border bg-white shadow-sm" data-testid="close-result">
+    <section className="overflow-hidden rounded-lg border bg-white" data-testid="close-result">
       <div className={`${banner.cls} px-5 py-4 text-white`}>
         <div className="text-2xl font-bold" data-testid="close-result-title">{banner.title}</div>
         <div className="text-sm opacity-90">{banner.sub}</div>
@@ -140,19 +139,19 @@ function ResultCard({ r, onDone }: { r: CloseResult; onDone?: () => void }) {
       <div className="grid gap-4 p-5 md:grid-cols-2">
         <table className="w-full text-sm">
           <tbody className="divide-y">
-            <tr><td className="py-1.5 text-neutral-600">Fondo inicial</td><td className="py-1.5 text-right">{money(r.opening_cash)}</td></tr>
-            <tr><td className="py-1.5 text-neutral-600">+ Ventas en efectivo (neto de vuelto) · {r.sales_count} tickets</td><td className="py-1.5 text-right">{money(r.cash_sales_net)}</td></tr>
-            <tr><td className="py-1.5 text-neutral-600">+ Ingresos extraordinarios</td><td className="py-1.5 text-right">{money(r.cash_in)}</td></tr>
-            <tr><td className="py-1.5 text-neutral-600">− Retiros</td><td className="py-1.5 text-right">{money(r.cash_out)}</td></tr>
+            <tr><td className="py-1.5 text-[#5B6470]">Fondo inicial</td><td className="py-1.5 text-right">{money(r.opening_cash)}</td></tr>
+            <tr><td className="py-1.5 text-[#5B6470]">+ Ventas en efectivo (neto de vuelto) · {r.sales_count} tickets</td><td className="py-1.5 text-right">{money(r.cash_sales_net)}</td></tr>
+            <tr><td className="py-1.5 text-[#5B6470]">+ Ingresos extraordinarios</td><td className="py-1.5 text-right">{money(r.cash_in)}</td></tr>
+            <tr><td className="py-1.5 text-[#5B6470]">− Retiros</td><td className="py-1.5 text-right">{money(r.cash_out)}</td></tr>
             <tr className="font-semibold"><td className="py-1.5">= Efectivo esperado</td><td className="py-1.5 text-right" data-testid="result-expected">{money(r.expected_cash)}</td></tr>
             <tr className="font-semibold"><td className="py-1.5">Efectivo contado</td><td className="py-1.5 text-right" data-testid="result-counted">{money(r.counted_cash)}</td></tr>
-            <tr className="font-bold"><td className="py-1.5">Diferencia</td><td className={`py-1.5 text-right ${r.diff_kind === "faltante" ? "text-red-700" : r.diff_kind === "sobrante" ? "text-amber-700" : "text-emerald-700"}`} data-testid="result-diff">{money(r.cash_diff)}</td></tr>
+            <tr className="font-bold"><td className="py-1.5">Diferencia</td><td className={`py-1.5 text-right ${r.diff_kind === "faltante" ? "text-[#9F1239]" : r.diff_kind === "sobrante" ? "text-[#8A5300]" : "text-[#1E7D3A]"}`} data-testid="result-diff">{money(r.cash_diff)}</td></tr>
           </tbody>
         </table>
         <div className="space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Medios electrónicos</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#5B6470]">Medios electrónicos</div>
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-neutral-500"><th className="py-1">Medio</th><th className="py-1 text-right">Sistema</th><th className="py-1 text-right">Cierre de lote</th><th className="py-1 text-right">Dif.</th></tr></thead>
+            <thead><tr className="text-left text-xs text-[#5B6470]"><th className="py-1">Medio</th><th className="py-1 text-right">Sistema</th><th className="py-1 text-right">Cierre de lote</th><th className="py-1 text-right">Dif.</th></tr></thead>
             <tbody className="divide-y">
               {lotes.map(([label, l]) => (
                 <tr key={label}>
@@ -165,19 +164,19 @@ function ResultCard({ r, onDone }: { r: CloseResult; onDone?: () => void }) {
             </tbody>
           </table>
           {r.handover_diff !== null && Math.abs(r.handover_diff) >= 0.01 && (
-            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+            <p className="rounded-lg bg-[#FFF1D6] p-2 text-xs text-[#8A5300]">
               Al recibir la caja contaste {money(Math.abs(r.handover_diff))} {r.handover_diff < 0 ? "menos" : "más"} que lo que dejó el turno anterior.
             </p>
           )}
           {r.review_status === "pendiente" && (
-            <p className="rounded-lg bg-blue-50 p-2 text-xs text-blue-900">Quedó registrado para que lo revise un supervisor.</p>
+            <p className="rounded-lg bg-[#E8F0FA] p-2 text-xs text-blue-900">Quedó registrado para que lo revise un supervisor.</p>
           )}
         </div>
       </div>
       {onDone && (
-        <div className="flex flex-wrap gap-2 border-t bg-neutral-50 p-4">
-          <button type="button" onClick={onDone} className="rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white">Listo</button>
-          <Link href="/cierres" className="rounded-xl border px-5 py-3 text-sm font-medium">Ver resumen del día</Link>
+        <div className="flex flex-wrap gap-2 border-t bg-[#F7F8FA] p-4">
+          <button type="button" onClick={onDone} className="rounded-md bg-[#1A5FA8] px-5 py-3 text-sm font-semibold text-white">Listo</button>
+          <Link href="/cierres" className="rounded-md border px-5 py-3 text-sm font-medium">Ver resumen del día</Link>
         </div>
       )}
     </section>
@@ -225,10 +224,15 @@ export default function CajaPage() {
     if (emp?.role !== "supervisor") {
       setStoreId(emp?.store_id ?? "");
       setRegisterId(emp?.register_id ?? "");
-    } else {
-      setStoreId(STORES[0]?.id ?? "");
     }
   }, []);
+
+  // Fase 5: sucursales desde la base. El supervisor arranca en la primera.
+  const { stores: storeOpts } = useStores();
+  const STORES = storeOpts.map((s) => ({ id: s.id, name: s.short }));
+  useEffect(() => {
+    if (employee?.role === "supervisor" && !storeId && storeOpts[0]) setStoreId(storeOpts[0].id);
+  }, [employee, storeId, storeOpts]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -384,11 +388,11 @@ export default function CajaPage() {
   const storeName = STORES.find((s) => s.id === storeId)?.name ?? "Sucursal";
 
   return (
-    <main className="mx-auto max-w-3xl space-y-5 p-3 sm:p-4">
+    <div className="mx-auto max-w-3xl space-y-5 p-3 sm:p-4">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Caja</h1>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-[#5B6470]">
             {storeName}
             {registerName ? ` · ${registerName}` : ""}
             {employee?.name ? ` · ${employee.name}` : ""}
@@ -396,46 +400,46 @@ export default function CajaPage() {
         </div>
         {isSupervisor && (
           <div className="flex gap-2">
-            <select aria-label="Sucursal" className="rounded-xl border px-3 py-2 text-sm" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
+            <select aria-label="Sucursal" className="rounded-md border px-3 py-2 text-sm" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
               {STORES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <select aria-label="Caja" className="rounded-xl border px-3 py-2 text-sm" value={registerId} onChange={(e) => setRegisterId(e.target.value)}>
+            <select aria-label="Caja" className="rounded-md border px-3 py-2 text-sm" value={registerId} onChange={(e) => setRegisterId(e.target.value)}>
               {registers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
-            <Link href="/caja/turnos" className="rounded-xl border px-3 py-2 text-sm">Revisar turnos</Link>
+            <Link href="/caja/turnos" className="rounded-md border px-3 py-2 text-sm">Revisar turnos</Link>
           </div>
         )}
       </header>
 
       {!registerId && !isSupervisor && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div className="rounded-md border border-[#F0C46C] bg-[#FFF1D6] p-4 text-sm text-[#8A5300]">
           Tu sesión no tiene una caja asignada. Salí e ingresá de nuevo.
         </div>
       )}
 
-      {loading && !state && <div className="rounded-xl border p-6 text-sm text-neutral-500">Cargando…</div>}
+      {loading && !state && <div className="rounded-md border p-6 text-sm text-[#5B6470]">Cargando…</div>}
 
       {result && <ResultCard r={result} onDone={() => setResult(null)} />}
 
       {/* ===== Sin turno abierto: apertura ===== */}
       {state && !state.shift && !result && (
-        <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm" data-testid="open-form">
+        <section className="space-y-4 rounded-lg border bg-white p-5" data-testid="open-form">
           <div>
             <h2 className="text-lg font-semibold">Abrir caja</h2>
-            <p className="text-sm text-neutral-500">Contá el efectivo que hay en la caja antes de empezar a vender.</p>
+            <p className="text-sm text-[#5B6470]">Contá el efectivo que hay en la caja antes de empezar a vender.</p>
           </div>
           {state.legacy_open && (
-            <p className="rounded-lg bg-neutral-50 p-2 text-xs text-neutral-600">
+            <p className="rounded-lg bg-[#F7F8FA] p-2 text-xs text-[#5B6470]">
               Hay un turno viejo abierto sin responsable en esta caja. Al abrir se cierra automáticamente y queda registrado.
             </p>
           )}
           {state.can_relevo && (
             <div className="grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={() => setMode("relevo")} className={`rounded-xl border p-3 text-left text-sm ${mode === "relevo" ? "border-black bg-black text-white" : "bg-white"}`}>
+              <button type="button" onClick={() => setMode("relevo")} className={`rounded-md border p-3 text-left text-sm ${mode === "relevo" ? "border-[#1A5FA8] bg-[#1A5FA8] text-white" : "bg-white"}`}>
                 <div className="font-semibold">Recibo la caja del turno anterior</div>
                 <div className="opacity-75">Cambio de cajero: la plata queda en la caja.</div>
               </button>
-              <button type="button" onClick={() => setMode("nuevo")} className={`rounded-xl border p-3 text-left text-sm ${mode === "nuevo" ? "border-black bg-black text-white" : "bg-white"}`}>
+              <button type="button" onClick={() => setMode("nuevo")} className={`rounded-md border p-3 text-left text-sm ${mode === "nuevo" ? "border-[#1A5FA8] bg-[#1A5FA8] text-white" : "bg-white"}`}>
                 <div className="font-semibold">Abro con fondo nuevo</div>
                 <div className="opacity-75">La caja se vació al cerrar el turno anterior.</div>
               </button>
@@ -450,12 +454,12 @@ export default function CajaPage() {
             value={openingInput}
             onChange={setOpeningInput}
           />
-          <button type="button" disabled={busy} onClick={() => void openShift()} className="w-full rounded-xl bg-emerald-600 py-4 text-lg font-semibold text-white disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => void openShift()} className="w-full rounded-md bg-[#1E7D3A] py-4 text-lg font-semibold text-white disabled:opacity-50">
             {busy ? "Abriendo…" : "Abrir caja"}
           </button>
           {state.last_closed && (
             <details className="text-sm">
-              <summary className="cursor-pointer text-neutral-600">Ver mi último cierre ({timeAR(state.last_closed.closed_at)})</summary>
+              <summary className="cursor-pointer text-[#5B6470]">Ver mi último cierre ({timeAR(state.last_closed.closed_at)})</summary>
               <div className="mt-3"><ResultCard r={state.last_closed} /></div>
             </details>
           )}
@@ -465,44 +469,44 @@ export default function CajaPage() {
       {/* ===== Turno abierto ===== */}
       {state?.shift && !closing && (
         <>
-          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5" data-testid="shift-open">
+          <section className="rounded-lg border border-[#B9DFC4] bg-[#E6F4EA] p-5" data-testid="shift-open">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Caja abierta</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[#1E7D3A]">Caja abierta</div>
                 <div className="text-lg font-semibold text-emerald-950">
                   Desde las {timeAR(state.shift.opened_at)}{state.shift.opened_by_name ? ` · ${state.shift.opened_by_name}` : ""}
                 </div>
-                <div className="text-sm text-emerald-900">
+                <div className="text-sm text-[#1E7D3A]">
                   {state.shift.is_relevo ? "Recibida del turno anterior con " : "Fondo inicial "}
                   <b>{money(state.shift.opening_cash)}</b>
                 </div>
               </div>
-              <button type="button" onClick={() => { setClosing(true); setResult(null); }} className="rounded-xl bg-black px-6 py-4 text-base font-semibold text-white">
+              <button type="button" onClick={() => { setClosing(true); setResult(null); }} className="rounded-md bg-[#1A5FA8] px-6 py-4 text-base font-semibold text-white">
                 Cerrar caja
               </button>
             </div>
             {isSupervisor && state.live && (
-              <div className="mt-3 rounded-lg bg-white/70 p-2 text-xs text-neutral-700">
+              <div className="mt-3 rounded-lg bg-white/70 p-2 text-xs text-[#3B424B]">
                 Solo supervisor · esperado ahora: <b>{money(state.live.expected_cash)}</b> ({state.live.sales_count} ventas)
               </div>
             )}
           </section>
 
-          <section className="space-y-3 rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="space-y-3 rounded-lg border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">Movimientos de efectivo</h2>
               <div className="flex gap-2">
-                <button type="button" onClick={() => setMovKind("retiro")} className="rounded-xl border px-4 py-2 text-sm font-medium">− Retiro</button>
-                <button type="button" onClick={() => setMovKind("ingreso")} className="rounded-xl border px-4 py-2 text-sm font-medium">+ Ingreso</button>
+                <button type="button" onClick={() => setMovKind("retiro")} className="rounded-md border px-4 py-2 text-sm font-medium">− Retiro</button>
+                <button type="button" onClick={() => setMovKind("ingreso")} className="rounded-md border px-4 py-2 text-sm font-medium">+ Ingreso</button>
               </div>
             </div>
             {movKind && (
-              <div className="space-y-3 rounded-xl border bg-neutral-50 p-4" data-testid="movement-form">
+              <div className="space-y-3 rounded-md border bg-[#F7F8FA] p-4" data-testid="movement-form">
                 <div className="font-medium">{movKind === "retiro" ? "Retiro de efectivo" : "Ingreso extraordinario de efectivo"}</div>
                 <MoneyInput id="mov-amount" label="Importe" value={movAmount} onChange={setMovAmount} autoFocus />
                 <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-neutral-700">Motivo</span>
-                  <input className="w-full rounded-xl border px-3 py-3" value={movReason} onChange={(e) => setMovReason(e.target.value)} maxLength={200}
+                  <span className="mb-1 block font-medium text-[#3B424B]">Motivo</span>
+                  <input className="w-full rounded-md border px-3 py-3" value={movReason} onChange={(e) => setMovReason(e.target.value)} maxLength={200}
                     placeholder={movKind === "retiro" ? "Ej.: pago a proveedor, a caja fuerte" : "Ej.: cambio traído del banco"} />
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -512,30 +516,30 @@ export default function CajaPage() {
                 </div>
                 {!isSupervisor && (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="text-sm"><span className="mb-1 block font-medium text-neutral-700">Código supervisor</span>
-                      <input className="w-full rounded-xl border px-3 py-3" value={supCode} onChange={(e) => setSupCode(e.target.value)} autoComplete="off" />
+                    <label className="text-sm"><span className="mb-1 block font-medium text-[#3B424B]">Código supervisor</span>
+                      <input className="w-full rounded-md border px-3 py-3" value={supCode} onChange={(e) => setSupCode(e.target.value)} autoComplete="off" />
                     </label>
-                    <label className="text-sm"><span className="mb-1 block font-medium text-neutral-700">PIN supervisor</span>
-                      <input type="password" inputMode="numeric" className="w-full rounded-xl border px-3 py-3" value={supPin} onChange={(e) => setSupPin(e.target.value)} autoComplete="off" />
+                    <label className="text-sm"><span className="mb-1 block font-medium text-[#3B424B]">PIN supervisor</span>
+                      <input type="password" inputMode="numeric" className="w-full rounded-md border px-3 py-3" value={supPin} onChange={(e) => setSupPin(e.target.value)} autoComplete="off" />
                     </label>
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <button type="button" disabled={busy} onClick={() => void addMovement()} className="rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">Registrar</button>
-                  <button type="button" onClick={() => setMovKind(null)} className="rounded-xl border px-5 py-3 text-sm">Cancelar</button>
+                  <button type="button" disabled={busy} onClick={() => void addMovement()} className="rounded-md bg-[#1A5FA8] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">Registrar</button>
+                  <button type="button" onClick={() => setMovKind(null)} className="rounded-md border px-5 py-3 text-sm">Cancelar</button>
                 </div>
               </div>
             )}
             {state.shift.movements.length === 0 ? (
-              <p className="text-sm text-neutral-500">Sin retiros ni ingresos en este turno.</p>
+              <p className="text-sm text-[#5B6470]">Sin retiros ni ingresos en este turno.</p>
             ) : (
               <ul className="divide-y text-sm">
                 {state.shift.movements.map((m) => (
                   <li key={m.id} className="flex items-center justify-between py-2">
                     <div>
-                      <span className={`font-medium ${m.kind === "retiro" ? "text-red-700" : "text-emerald-700"}`}>{m.kind === "retiro" ? "Retiro" : "Ingreso"}</span>
+                      <span className={`font-medium ${m.kind === "retiro" ? "text-[#9F1239]" : "text-[#1E7D3A]"}`}>{m.kind === "retiro" ? "Retiro" : "Ingreso"}</span>
                       {" · "}{m.reason}
-                      <div className="text-xs text-neutral-500">{timeAR(m.created_at)} · {m.employee_name ?? "—"}{m.authorized_by_name ? ` · autorizó ${m.authorized_by_name}` : ""}</div>
+                      <div className="text-xs text-[#5B6470]">{timeAR(m.created_at)} · {m.employee_name ?? "—"}{m.authorized_by_name ? ` · autorizó ${m.authorized_by_name}` : ""}</div>
                     </div>
                     <div className="font-semibold">{m.kind === "retiro" ? "−" : "+"}{money(m.amount)}</div>
                   </li>
@@ -548,17 +552,17 @@ export default function CajaPage() {
 
       {/* ===== Cierre con conteo ciego ===== */}
       {state?.shift && closing && (
-        <section className="space-y-5 rounded-2xl border bg-white p-5 shadow-sm" data-testid="close-form">
+        <section className="space-y-5 rounded-lg border bg-white p-5" data-testid="close-form">
           <div>
             <h2 className="text-lg font-semibold">Cerrar caja</h2>
-            <p className="text-sm text-neutral-500">
+            <p className="text-sm text-[#5B6470]">
               Contá todo el efectivo de la caja (billetes y monedas, incluido el fondo). El sistema te muestra cuánto debía haber recién después de confirmar.
             </p>
           </div>
 
           <div className="flex gap-2 text-sm">
-            <button type="button" onClick={() => setUseDenoms(false)} className={`rounded-full border px-3 py-1 ${!useDenoms ? "bg-black text-white" : ""}`}>Total</button>
-            <button type="button" onClick={() => setUseDenoms(true)} className={`rounded-full border px-3 py-1 ${useDenoms ? "bg-black text-white" : ""}`}>Contar por billetes</button>
+            <button type="button" onClick={() => setUseDenoms(false)} className={`rounded-full border px-3 py-1 ${!useDenoms ? "bg-[#1A5FA8] text-white" : ""}`}>Total</button>
+            <button type="button" onClick={() => setUseDenoms(true)} className={`rounded-full border px-3 py-1 ${useDenoms ? "bg-[#1A5FA8] text-white" : ""}`}>Contar por billetes</button>
           </div>
 
           {!useDenoms ? (
@@ -567,21 +571,21 @@ export default function CajaPage() {
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {DENOMS.map((d) => (
-                  <label key={d} className="rounded-xl border p-2 text-xs">
-                    <span className="block text-neutral-500">${d.toLocaleString("es-AR")}</span>
+                  <label key={d} className="rounded-md border p-2 text-xs">
+                    <span className="block text-[#5B6470]">${d.toLocaleString("es-AR")}</span>
                     <input inputMode="numeric" className="w-full text-lg outline-none" placeholder="0" value={denoms[d] ?? ""}
                       onChange={(e) => { setDenoms({ ...denoms, [d]: e.target.value.replace(/\D/g, "") }); setConfirmStep(false); }} />
                   </label>
                 ))}
               </div>
               <MoneyInput id="coins" label="Monedas (total)" value={coins} onChange={(v) => { setCoins(v); setConfirmStep(false); }} />
-              <div className="rounded-xl bg-neutral-100 p-3 text-lg font-semibold">Total contado: {money(denomTotal)}</div>
+              <div className="rounded-md bg-[#F3F4F6] p-3 text-lg font-semibold">Total contado: {money(denomTotal)}</div>
             </div>
           )}
 
-          <details className="rounded-xl border p-3">
+          <details className="rounded-md border p-3">
             <summary className="cursor-pointer text-sm font-medium">Cierre de lote de tarjetas y Mercado Pago (si lo tenés)</summary>
-            <p className="mt-2 text-xs text-neutral-500">Copiá el total del comprobante del posnet y de Mercado Pago. Si no lo tenés, dejalo vacío: el supervisor lo concilia después.</p>
+            <p className="mt-2 text-xs text-[#5B6470]">Copiá el total del comprobante del posnet y de Mercado Pago. Si no lo tenés, dejalo vacío: el supervisor lo concilia después.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <MoneyInput id="lote-debit" label="Débito" value={debitInput} onChange={setDebitInput} />
               <MoneyInput id="lote-credit" label="Crédito" value={creditInput} onChange={setCreditInput} />
@@ -590,24 +594,24 @@ export default function CajaPage() {
           </details>
 
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-neutral-700">Nota (opcional)</span>
-            <input className="w-full rounded-xl border px-3 py-3" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+            <span className="mb-1 block font-medium text-[#3B424B]">Nota (opcional)</span>
+            <input className="w-full rounded-md border px-3 py-3" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
           </label>
 
           {confirmStep && countedValue !== null && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="confirm-step">
+            <div className="rounded-md border border-[#F0C46C] bg-[#FFF1D6] p-3 text-sm text-[#8A5300]" data-testid="confirm-step">
               ¿Confirmás que contaste <b>{money(countedValue)}</b>? Después de confirmar no se puede cambiar.
             </div>
           )}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy || countedValue === null} onClick={() => void closeShift()}
-              className="flex-1 rounded-xl bg-black py-4 text-base font-semibold text-white disabled:opacity-50">
+              className="flex-1 rounded-md bg-[#1A5FA8] py-4 text-base font-semibold text-white disabled:opacity-50">
               {busy ? "Cerrando…" : confirmStep ? "Sí, cerrar la caja" : "Confirmar conteo"}
             </button>
-            <button type="button" onClick={resetClose} className="rounded-xl border px-5 py-4 text-sm">Volver</button>
+            <button type="button" onClick={resetClose} className="rounded-md border px-5 py-4 text-sm">Volver</button>
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }

@@ -78,7 +78,7 @@ export default function InicioPage() {
   const hasAlerts = Boolean(summary?.alerts.cashDiff || summary?.alerts.lowStock);
 
   return (
-    <main className="space-y-5 p-3 sm:space-y-6 sm:p-4">
+    <div className="space-y-5 p-3 sm:space-y-6 sm:p-4">
       <div>
         <p className="text-sm text-neutral-500">Hola{empName ? `, ${empName}` : ""}</p>
         <h1 className="text-2xl font-semibold sm:text-3xl">Inicio</h1>
@@ -244,6 +244,6 @@ export default function InicioPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

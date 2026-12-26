@@ -156,7 +156,7 @@ export default function ReportsPage() {
   const hasBarData = barChartData.some((b) => b.total > 0);
 
   return (
-    <main className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
+    <div className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
       <div className="space-y-3">
         <h1 className="text-2xl font-semibold sm:text-3xl">Reportes</h1>
         <p className="max-w-2xl text-sm text-neutral-600">
@@ -312,6 +312,6 @@ export default function ReportsPage() {
           )}
         </div>
       </section>
-    </main>
+    </div>
   );
 }

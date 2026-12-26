@@ -214,21 +214,21 @@ export default function AuditOperationsPage() {
   const registerName = (id?: string | null) => (id ? registerMap[id] ?? shortId(id) : "-");
 
   if (!ready) {
-    return <main className="p-6 text-sm text-neutral-500">Cargando…</main>;
+    return <div className="p-6 text-sm text-neutral-500">Cargando…</div>;
   }
 
   if (!isSupervisor) {
     return (
-      <main className="p-6">
+      <div className="p-6">
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">
           Solo supervisores pueden ver auditoría de operaciones.
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
+    <div className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
       <section className="space-y-2">
         <h1 className="text-2xl font-semibold sm:text-3xl">Auditoría de operaciones</h1>
         <p className="max-w-3xl text-sm text-neutral-600">
@@ -546,6 +546,6 @@ export default function AuditOperationsPage() {
       <PriceChanges from={fromDate} to={toDate} />
 
       <StockConsistency />
-    </main>
+    </div>
   );
 }

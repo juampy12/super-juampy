@@ -70,10 +70,10 @@ type ExistingClosure = {
   notes?: string | null;
 };
 
-import { STORES as ALL_STORES } from "@/lib/stores";
+import { useStores } from "@/app/_components/useStores";
+import { formatARS } from "@/lib/format";
 import { getPosEmployee } from "@/lib/posSession";
 import { auditActionLabel, formatAuditDate, parseAuditNotes, shortId } from "@/lib/auditNotes";
-const STORES: Store[] = ALL_STORES.map(s => ({ id: s.id, name: s.short }));
 type PosEmployee = ReturnType<typeof getPosEmployee>;
 
 function todayStr() {
@@ -98,10 +98,16 @@ export default function CashClosurePage() {
     setEmployee(emp);
     const storeId = emp?.store_id;
     const registerId = emp?.register_id;
-    const match = storeId ? STORES.find(s => s.id === storeId) : null;
-    setSelectedStore(match ? match.id : (STORES[0]?.id ?? ""));
+    if (storeId) setSelectedStore(storeId);
     if (registerId) setSelectedRegister(registerId);
   }, []);
+
+  // Fase 5: sucursales desde la base; sin sucursal propia, la primera.
+  const { stores: storeOpts } = useStores();
+  const STORES: Store[] = storeOpts.map((s) => ({ id: s.id, name: s.short }));
+  useEffect(() => {
+    if (!selectedStore && storeOpts[0]) setSelectedStore(storeOpts[0].id);
+  }, [selectedStore, storeOpts]);
 
   useEffect(() => {
     if (isCashier) return;
@@ -153,7 +159,7 @@ export default function CashClosurePage() {
   }
 
   function formatMoney(n: number) {
-    return `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return formatARS(n);
   }
 
   function renderAudit(notes?: string | null) {
@@ -161,24 +167,24 @@ export default function CashClosurePage() {
     if (audit.entries.length === 0 && audit.legacy.length === 0) return null;
 
     return (
-      <details className="mt-3 rounded-lg border bg-white p-3 text-xs text-neutral-700">
-        <summary className="cursor-pointer font-medium text-neutral-900">Ver auditoría del cierre</summary>
+      <details className="mt-3 rounded-lg border bg-white p-3 text-xs text-[#3B424B]">
+        <summary className="cursor-pointer font-medium text-[#1F2328]">Ver auditoría del cierre</summary>
         <div className="mt-3 space-y-2">
           {audit.legacy.length > 0 && (
-            <div className="rounded-md border border-blue-100 bg-blue-50 p-2">
+            <div className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] p-2">
               <div className="mb-1 font-semibold text-blue-900">Notas</div>
               {audit.legacy.map((line, idx) => (
-                <p key={`legacy-${idx}`} className="text-blue-800">{line}</p>
+                <p key={`legacy-${idx}`} className="text-[#1A5FA8]">{line}</p>
               ))}
             </div>
           )}
           {audit.entries.length > 0 && (
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#5B6470]">
               Auditoría automática
             </div>
           )}
           {audit.entries.map((entry, idx) => (
-            <div key={idx} className="rounded-md bg-neutral-50 p-2">
+            <div key={idx} className="rounded-md bg-[#F7F8FA] p-2">
               <div className="font-semibold">{auditActionLabel(entry.action)} · {formatAuditDate(entry.at)}</div>
               <div>Empleado: {shortId(entry.by)} {entry.role ? `(${entry.role})` : ""}</div>
               <div>Caja: {shortId(entry.register)} · Sucursal: {shortId(entry.store)}</div>
@@ -574,18 +580,18 @@ export default function CashClosurePage() {
   const storeName = STORES.find((s) => s.id === selectedStore)?.name ?? "Sucursal";
 
   return (
-    <main className="p-3 space-y-6 sm:p-4">
+    <div className="p-3 space-y-6 sm:p-4">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Cierre de caja</h1>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-[#5B6470]">
             Resumen diario por sucursal, con desglose de métodos de pago y tickets. El efectivo se cuenta al cerrar la caja (menú Caja).
           </p>
         </div>
 
         <div className="grid w-full gap-3 sm:grid-cols-2 lg:flex lg:w-auto lg:items-end">
           <div className="flex flex-col text-sm">
-            <label className="text-neutral-500 mb-1">Fecha</label>
+            <label className="text-[#5B6470] mb-1">Fecha</label>
             <input
               type="date"
               className="w-full rounded border px-3 py-3 text-sm sm:py-2 lg:w-auto"
@@ -597,15 +603,15 @@ export default function CashClosurePage() {
           {isCashier ? (
             <>
               <div className="flex flex-col text-sm">
-                <label className="text-neutral-500 mb-1">Sucursal</label>
-                <div className="rounded border bg-neutral-50 px-3 py-3 text-sm font-medium sm:py-2">
+                <label className="text-[#5B6470] mb-1">Sucursal</label>
+                <div className="rounded border bg-[#F7F8FA] px-3 py-3 text-sm font-medium sm:py-2">
                   {storeName}
                 </div>
               </div>
 
               <div className="flex flex-col text-sm">
-                <label className="text-neutral-500 mb-1">Caja</label>
-                <div className="rounded border bg-neutral-50 px-3 py-3 text-sm font-medium sm:py-2">
+                <label className="text-[#5B6470] mb-1">Caja</label>
+                <div className="rounded border bg-[#F7F8FA] px-3 py-3 text-sm font-medium sm:py-2">
                   {registers.find((r) => r.id === selectedRegister)?.name ?? "Caja asignada"}
                 </div>
               </div>
@@ -613,7 +619,7 @@ export default function CashClosurePage() {
           ) : (
             <>
               <div className="flex flex-col text-sm">
-                <label className="text-neutral-500 mb-1">Sucursal</label>
+                <label className="text-[#5B6470] mb-1">Sucursal</label>
                 <select
                   className="w-full rounded border px-3 py-3 text-sm sm:py-2 lg:w-auto"
                   value={selectedStore}
@@ -628,7 +634,7 @@ export default function CashClosurePage() {
               </div>
 
               <div className="flex flex-col text-sm">
-                <label className="text-neutral-500 mb-1">Caja</label>
+                <label className="text-[#5B6470] mb-1">Caja</label>
                 <select
                   className="w-full rounded border px-3 py-3 text-sm sm:py-2 lg:w-auto"
                   value={selectedRegister}
@@ -653,7 +659,7 @@ export default function CashClosurePage() {
             type="button"
             onClick={handleConfirmClosure}
             disabled={loading || saving || cashHidden || kpis.tickets === 0 || !!existingClosure}
-            className="mt-2 inline-flex w-full items-center justify-center rounded-lg border px-4 py-3 text-sm font-medium bg-emerald-600 text-white disabled:opacity-50 disabled:cursor-not-allowed sm:col-span-2 lg:mt-0 lg:w-auto lg:py-2"
+            className="mt-2 inline-flex w-full items-center justify-center rounded-lg border px-4 py-3 text-sm font-medium bg-[#1E7D3A] text-white disabled:opacity-50 disabled:cursor-not-allowed sm:col-span-2 lg:mt-0 lg:w-auto lg:py-2"
           >
             {saving ? "Guardando cierre..." : "Confirmar cierre"}
           </button>
@@ -662,7 +668,7 @@ export default function CashClosurePage() {
       </div>
 
       {isCashier && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        <div className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] px-4 py-3 text-sm text-[#1A5FA8]">
           Estás cerrando la caja asignada a tu login: <span className="font-semibold">{storeName}</span>
           {" "}· <span className="font-semibold">{registers.find((r) => r.id === selectedRegister)?.name ?? "Caja asignada"}</span>.
           Si necesitás otra caja, salí e ingresá con el cajero correspondiente.
@@ -670,19 +676,19 @@ export default function CashClosurePage() {
       )}
 
       {cashHidden && (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-testid="cash-hidden">
+        <section className="rounded-md border border-[#F0C46C] bg-[#FFF1D6] p-4 text-sm text-[#8A5300]" data-testid="cash-hidden">
           <div className="font-semibold">Tu caja está abierta.</div>
           <p className="mt-1">
             Para que el conteo sea a ciegas, los importes del día se ven después de cerrar la caja con el conteo de efectivo.
           </p>
-          <a href="/caja" className="mt-3 inline-flex rounded-lg bg-black px-4 py-2 font-medium text-white">Ir a Caja</a>
+          <a href="/caja" className="mt-3 inline-flex rounded-lg bg-[#1A5FA8] px-4 py-2 font-medium text-white">Ir a Caja</a>
         </section>
       )}
 
       {existingClosure && (
-        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        <section className="rounded-md border border-[#B9DFC4] bg-[#E6F4EA] p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="text-sm text-emerald-900">
+            <div className="text-sm text-[#1E7D3A]">
               <div className="font-semibold">Ya existe un cierre para esta fecha y caja.</div>
               <div className="mt-1">
                 Total ventas <span className="font-semibold">{formatMoney(existingClosure.total_sales)}</span>
@@ -691,13 +697,13 @@ export default function CashClosurePage() {
               </div>
               <div className="mt-1" data-testid="closure-count">
                 {existingClosure.real_cash === null || existingClosure.real_cash === undefined ? (
-                  <span className="font-semibold text-orange-800">Sin conteo de efectivo</span>
+                  <span className="font-semibold text-[#8A5300]">Sin conteo de efectivo</span>
                 ) : (
                   <>
                     Contado <span className="font-semibold">{formatMoney(Number(existingClosure.real_cash))}</span>
                     {" "}· esperado <span className="font-semibold">{formatMoney(Number(existingClosure.expected_cash ?? 0))}</span>
                     {" "}· diferencia{" "}
-                    <span className={`font-semibold ${Number(existingClosure.cash_diff ?? 0) < 0 ? "text-red-700" : ""}`}>
+                    <span className={`font-semibold ${Number(existingClosure.cash_diff ?? 0) < 0 ? "text-[#9F1239]" : ""}`}>
                       {formatMoney(Number(existingClosure.cash_diff ?? 0))}
                     </span>
                   </>
@@ -707,7 +713,7 @@ export default function CashClosurePage() {
             <button
               type="button"
               onClick={handleReplaceClosure}
-              className="inline-flex items-center justify-center rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
+              className="inline-flex items-center justify-center rounded-md bg-[#8A5300] px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
               disabled={loading || saving || kpis.tickets === 0}
             >
               Reemplazar cierre con datos actuales
@@ -720,39 +726,39 @@ export default function CashClosurePage() {
       {!cashHidden && (
       <>
       <section className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-        <div className="md:col-span-2 rounded-xl border p-4 bg-neutral-50">
-          <div className="text-xs uppercase tracking-wide text-neutral-500 mb-2">Total del día</div>
+        <div className="md:col-span-2 rounded-md border p-4 bg-[#F7F8FA]">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470] mb-2">Total del día</div>
           <div className="text-4xl font-bold mb-2">{loading ? "Cargando..." : formatMoney(kpis.totalAmount)}</div>
-          <div className="text-sm text-neutral-600">
+          <div className="text-sm text-[#5B6470]">
             {storeName} · {selectedDate || "-"}
           </div>
         </div>
 
-        <div className="rounded-xl border p-4">
-          <div className="text-sm text-neutral-500 mb-1">Efectivo cobrado</div>
+        <div className="rounded-md border p-4">
+          <div className="text-sm text-[#5B6470] mb-1">Efectivo cobrado</div>
           <div className="text-3xl font-semibold">{loading ? "…" : formatMoney(kpis.cashIn)}</div>
-          <p className="text-xs text-neutral-500 mt-2">
+          <p className="text-xs text-[#5B6470] mt-2">
             Suma de pagos en efectivo (incluyendo parte en ventas mixtas).
           </p>
         </div>
 
-        <div className="rounded-xl border p-4">
-          <div className="text-sm text-neutral-500 mb-1">Neto esperado en caja</div>
+        <div className="rounded-md border p-4">
+          <div className="text-sm text-[#5B6470] mb-1">Neto esperado en caja</div>
           <div className="text-3xl font-semibold">{loading ? "…" : formatMoney(kpis.netCash)}</div>
-          <p className="text-xs text-neutral-500 mt-2">Efectivo cobrado menos vuelto entregado.</p>
+          <p className="text-xs text-[#5B6470] mt-2">Efectivo cobrado menos vuelto entregado.</p>
         </div>
       </section>
 
-      <section className="rounded-xl border p-4 space-y-3">
+      <section className="rounded-md border p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-medium text-sm">Métodos de pago</h2>
-          <span className="text-xs text-neutral-500">
+          <span className="text-xs text-[#5B6470]">
             Total tickets: {kpis.tickets} · Ticket promedio: {formatMoney(kpis.avgTicket || 0)}
           </span>
         </div>
 
         {methods.length === 0 ? (
-          <p className="text-sm text-neutral-500">No hay información de métodos para este día.</p>
+          <p className="text-sm text-[#5B6470]">No hay información de métodos para este día.</p>
         ) : (
           <div className="grid gap-3 md:grid-cols-3">
             {methods.map((m) => (
@@ -765,22 +771,22 @@ export default function CashClosurePage() {
         )}
 
         {meta && meta.mixtoTickets > 0 && (
-          <p className="text-xs text-neutral-500">
+          <p className="text-xs text-[#5B6470]">
             Ventas mixtas: {meta.mixtoTickets} tickets · Total imputado en mixto: {formatMoney(meta.mixtoTotal)}
           </p>
         )}
       </section>
 
-      <section className="rounded-xl border p-4 space-y-3">
+      <section className="rounded-md border p-4 space-y-3">
         <h2 className="font-medium text-sm">Ventas por hora</h2>
 
         {hourly.length === 0 ? (
-          <p className="text-sm text-neutral-500">No hay ventas registradas en esta fecha.</p>
+          <p className="text-sm text-[#5B6470]">No hay ventas registradas en esta fecha.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-xs">
               <thead>
-                <tr className="border-b bg-neutral-50">
+                <tr className="border-b bg-[#F7F8FA]">
                   <th className="text-left py-2 px-2">Hora</th>
                   <th className="text-right py-2 px-2">Tickets</th>
                   <th className="text-right py-2 px-2">Total</th>
@@ -800,16 +806,16 @@ export default function CashClosurePage() {
         )}
       </section>
 
-      <section className="rounded-xl border p-4 space-y-3">
+      <section className="rounded-md border p-4 space-y-3">
         <h2 className="font-medium text-sm">Detalle de tickets</h2>
 
         {tickets.length === 0 ? (
-          <p className="text-sm text-neutral-500">No hay tickets para esta fecha y sucursal.</p>
+          <p className="text-sm text-[#5B6470]">No hay tickets para esta fecha y sucursal.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[800px] text-xs">
               <thead>
-                <tr className="border-b bg-neutral-50">
+                <tr className="border-b bg-[#F7F8FA]">
                   <th className="text-left py-2 px-2 w-4"></th>
                   <th className="text-left py-2 px-2">Hora</th>
                   <th className="text-right py-2 px-2">Total</th>
@@ -830,16 +836,16 @@ export default function CashClosurePage() {
                   return (
                     <React.Fragment key={t.id}>
                       <tr
-                        className={`border-b last:border-0 cursor-pointer ${isVoided ? "bg-red-50 opacity-70 hover:opacity-90" : "hover:bg-neutral-50"}`}
+                        className={`border-b last:border-0 cursor-pointer ${isVoided ? "bg-[#FCE8EE] opacity-70 hover:opacity-90" : "hover:bg-[#F7F8FA]"}`}
                         onClick={() => toggleTicketExpand(t.id)}
                       >
-                        <td className="py-1 px-2 text-neutral-400">{isExpanded ? "▼" : "▶"}</td>
+                        <td className="py-1 px-2 text-[#68707C]">{isExpanded ? "▼" : "▶"}</td>
                         <td className="py-1 px-2">{t.time}</td>
-                        <td className={`py-1 px-2 text-right ${isVoided ? "line-through text-red-500" : ""}`}>{formatMoney(t.total)}</td>
+                        <td className={`py-1 px-2 text-right ${isVoided ? "line-through text-[#9F1239]" : ""}`}>{formatMoney(t.total)}</td>
                         <td className="py-1 px-2">
-                          <span className={isVoided ? "text-neutral-400" : ""}>{t.method_label}</span>
+                          <span className={isVoided ? "text-[#68707C]" : ""}>{t.method_label}</span>
                           {isVoided && (
-                            <span className="ml-2 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-red-100 text-red-700">
+                            <span className="ml-2 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-[#FCE8EE] text-[#9F1239]">
                               Anulada
                             </span>
                           )}
@@ -852,17 +858,17 @@ export default function CashClosurePage() {
                         <td className="py-1 px-2 text-right">{t.change ? formatMoney(t.change) : "—"}</td>
                       </tr>
                       {isExpanded && (
-                        <tr className="bg-blue-50 border-b">
+                        <tr className="bg-[#E8F0FA] border-b">
                           <td></td>
                           <td colSpan={9} className="py-2 px-4">
                             {ticketItemsLoading === t.id ? (
-                              <span className="text-neutral-400">Cargando productos…</span>
+                              <span className="text-[#68707C]">Cargando productos…</span>
                             ) : !items || items.length === 0 ? (
-                              <span className="text-neutral-400">Sin detalle de productos.</span>
+                              <span className="text-[#68707C]">Sin detalle de productos.</span>
                             ) : (
                               <table className="min-w-[800px] text-xs">
                                 <thead>
-                                  <tr className="text-neutral-500">
+                                  <tr className="text-[#5B6470]">
                                     <th className="text-left py-1 pr-6">Producto</th>
                                     <th className="text-right py-1 pr-6">Cant.</th>
                                     <th className="text-right py-1 pr-6">Precio unit.</th>
@@ -903,10 +909,10 @@ export default function CashClosurePage() {
       </>
       )}
 
-      <section className="rounded-xl border p-4 text-xs text-neutral-500">
+      <section className="rounded-md border p-4 text-xs text-[#5B6470]">
         Basado solo en ventas con estado <strong>confirmed</strong> de la fecha seleccionada, la sucursal elegida y la{" "}
         <strong>caja</strong> seleccionada.
       </section>
-    </main>
+    </div>
   );
 }

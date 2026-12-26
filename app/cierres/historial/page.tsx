@@ -2,14 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { useStores } from "@/app/_components/useStores";
+import { storeLabel } from "@/lib/storeNames";
 import { auditActionLabel, formatAuditDate, parseAuditNotes, shortId } from "@/lib/auditNotes";
 
 type Store = { id: string; name: string };
 type Register = { id: string; name: string; store_id?: string | null };
 
-const STORES: Store[] = [
-  ...require("@/lib/stores").STORES.map((s: any) => ({ id: s.id, name: s.short })),
-];
 
 type ClosureRow = {
   id: string;
@@ -54,11 +53,6 @@ function formatTime(dateStr: string | null) {
   });
 }
 
-function storeName(storeId: string | null) {
-  if (!storeId) return "—";
-  const s = STORES.find((st) => st.id === storeId);
-  return s?.name ?? storeId.slice(0, 8);
-}
 
 function isYmd(s: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -67,45 +61,45 @@ function isYmd(s: string) {
 function AuditCell({ notes, open, onToggle }: { notes: string | null; open: boolean; onToggle: () => void }) {
   const audit = parseAuditNotes(notes);
   const total = audit.entries.length;
-  if (total === 0 && audit.legacy.length === 0) return <span className="text-neutral-400">—</span>;
+  if (total === 0 && audit.legacy.length === 0) return <span className="text-[#68707C]">—</span>;
 
   return (
     <div className="relative inline-block">
       <button
         type="button"
         onClick={onToggle}
-        className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+        className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] px-2 py-1 text-xs font-medium text-[#1A5FA8] hover:bg-[#D6E4F5]"
       >
         {total > 0 ? `Ver auditoría (${total})` : "Ver notas"}
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-2 max-h-80 w-[min(360px,calc(100vw-2rem))] overflow-auto rounded-lg border bg-white p-3 text-[11px] text-neutral-700 shadow-xl">
+        <div className="absolute right-0 z-30 mt-2 max-h-80 w-[min(360px,calc(100vw-2rem))] overflow-auto rounded-lg border bg-white p-3 text-[11px] text-[#3B424B] shadow-xl">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="font-semibold text-neutral-900">Detalle de auditoría</div>
+            <div className="font-semibold text-[#1F2328]">Detalle de auditoría</div>
             <button
               type="button"
               onClick={onToggle}
-              className="rounded px-2 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-100"
+              className="rounded px-2 py-0.5 text-[11px] text-[#5B6470] hover:bg-[#F3F4F6]"
             >
               Cerrar
             </button>
           </div>
           <div className="space-y-2">
             {audit.legacy.length > 0 && (
-              <div className="rounded-md border border-blue-100 bg-blue-50 p-2">
+              <div className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] p-2">
                 <div className="mb-1 font-semibold text-blue-900">Notas</div>
                 {audit.legacy.map((line, idx) => (
-                  <p key={`legacy-${idx}`} className="text-blue-800">{line}</p>
+                  <p key={`legacy-${idx}`} className="text-[#1A5FA8]">{line}</p>
                 ))}
               </div>
             )}
             {audit.entries.length > 0 && (
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#5B6470]">
                 Auditoría automática
               </div>
             )}
             {audit.entries.map((entry, idx) => (
-              <div key={idx} className="rounded-md bg-neutral-50 p-2">
+              <div key={idx} className="rounded-md bg-[#F7F8FA] p-2">
                 <div className="font-semibold">{auditActionLabel(entry.action)} · {formatAuditDate(entry.at)}</div>
                 <div>Empleado: {shortId(entry.by)} {entry.role ? `(${entry.role})` : ""}</div>
                 <div>Caja: {shortId(entry.register)} · Sucursal: {shortId(entry.store)}</div>
@@ -120,6 +114,10 @@ function AuditCell({ notes, open, onToggle }: { notes: string | null; open: bool
 }
 
 export default function CashClosuresHistoryPage() {
+  // Fase 5: sucursales desde la base.
+  const { stores: storeOpts } = useStores();
+  const STORES: Store[] = storeOpts.map((s) => ({ id: s.id, name: s.short }));
+  const storeName = (storeId: string | null) => storeLabel(storeOpts, storeId);
   const [rowsAll, setRowsAll] = useState<ClosureRow[]>([]);
   const [registerMap, setRegisterMap] = useState<Record<string, string>>({});
   const [registers, setRegisters] = useState<Register[]>([]);
@@ -304,11 +302,11 @@ export default function CashClosuresHistoryPage() {
 	  ].join(" · ");
 
   return (
-    <main className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
+    <div className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Historial de cierres</h1>
-          <p className="text-sm text-neutral-500">Listado de cierres de caja por fecha, sucursal y caja.</p>
+          <p className="text-sm text-[#5B6470]">Listado de cierres de caja por fecha, sucursal y caja.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -344,7 +342,7 @@ export default function CashClosuresHistoryPage() {
           <button
             onClick={exportToExcel}
             disabled={rows.length === 0}
-            className="rounded-lg border px-4 py-2 text-sm font-medium bg-emerald-700 text-white disabled:opacity-50"
+            className="rounded-lg border px-4 py-2 text-sm font-medium bg-[#186A31] text-white disabled:opacity-50"
           >
             Exportar Excel
           </button>
@@ -352,9 +350,9 @@ export default function CashClosuresHistoryPage() {
       </div>
 
       {/* Filtros */}
-      <section className="rounded-xl border p-4 bg-white grid gap-3 md:grid-cols-4">
+      <section className="rounded-md border p-4 bg-white grid gap-3 md:grid-cols-4">
         <div className="flex flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Sucursal</label>
+          <label className="text-[#5B6470] mb-1">Sucursal</label>
           <select className="rounded border px-2 py-2 text-sm" value={filterStore} onChange={(e) => setFilterStore(e.target.value)}>
             <option value="">Todas</option>
             {STORES.map((s) => (
@@ -366,7 +364,7 @@ export default function CashClosuresHistoryPage() {
         </div>
 
         <div className="flex flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Caja</label>
+          <label className="text-[#5B6470] mb-1">Caja</label>
           <select
             className="rounded border px-2 py-2 text-sm"
             value={filterRegister}
@@ -383,17 +381,17 @@ export default function CashClosuresHistoryPage() {
         </div>
 
         <div className="flex flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Desde</label>
+          <label className="text-[#5B6470] mb-1">Desde</label>
           <input type="date" className="rounded border px-2 py-2 text-sm" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
         </div>
 
         <div className="flex flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Hasta</label>
+          <label className="text-[#5B6470] mb-1">Hasta</label>
           <input type="date" className="rounded border px-2 py-2 text-sm" value={toDate} onChange={(e) => setToDate(e.target.value)} />
         </div>
 	      </section>
 
-	      <section className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+	      <section className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] px-4 py-3 text-sm text-blue-900">
 	        Mostrando <span className="font-semibold">{scopeLabel}</span>.
 	        {!filterStore && !filterRegister && !fromDate && !toDate && (
 	          <span> Aplicá filtros para auditar una caja o una fecha puntual.</span>
@@ -401,27 +399,27 @@ export default function CashClosuresHistoryPage() {
 	      </section>
 
 	      {/* Resumen */}
-      <section className="rounded-xl border p-4 bg-white grid gap-3 md:grid-cols-4">
+      <section className="rounded-md border p-4 bg-white grid gap-3 md:grid-cols-4">
         <div>
-          <div className="text-xs text-neutral-500">Cierres</div>
+          <div className="text-xs text-[#5B6470]">Cierres</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-12 animate-pulse rounded bg-neutral-200" /> : summary.closures}
           </div>
         </div>
         <div>
-          <div className="text-xs text-neutral-500">Tickets</div>
+          <div className="text-xs text-[#5B6470]">Tickets</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-12 animate-pulse rounded bg-neutral-200" /> : summary.totalTickets}
           </div>
         </div>
         <div>
-          <div className="text-xs text-neutral-500">Total ventas</div>
+          <div className="text-xs text-[#5B6470]">Total ventas</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-24 animate-pulse rounded bg-neutral-200" /> : formatMoney(summary.totalSales)}
           </div>
         </div>
         <div>
-          <div className="text-xs text-neutral-500">Total efectivo</div>
+          <div className="text-xs text-[#5B6470]">Total efectivo</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-24 animate-pulse rounded bg-neutral-200" /> : formatMoney(summary.totalCash)}
           </div>
@@ -429,8 +427,8 @@ export default function CashClosuresHistoryPage() {
       </section>
 
       {/* Tabla */}
-      <section className="rounded-xl border p-4">
-        {error && <p className="mb-3 text-sm text-red-600">Error: {error}</p>}
+      <section className="rounded-md border p-4">
+        {error && <p className="mb-3 text-sm text-[#9F1239]">Error: {error}</p>}
 
         {loading && rows.length === 0 ? (
           <div className="space-y-2 animate-pulse">
@@ -447,26 +445,26 @@ export default function CashClosuresHistoryPage() {
             ))}
           </div>
         ) : rows.length === 0 ? (
-          <p className="text-sm text-neutral-500">No hay cierres con esos filtros.</p>
+          <p className="text-sm text-[#5B6470]">No hay cierres con esos filtros.</p>
         ) : (
           <>
             <div className="space-y-3 md:hidden">
               {rows.map((r) => (
-                <article key={r.id} className="rounded-2xl border bg-white p-3 shadow-sm">
+                <article key={r.id} className="rounded-lg border bg-white p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="text-xs text-neutral-500">{formatDate(r.date)} · {formatTime(r.closed_at)}</div>
+                      <div className="text-xs text-[#5B6470]">{formatDate(r.date)} · {formatTime(r.closed_at)}</div>
                       <div className="mt-1 font-semibold">{storeName(r.store_id)} · {r.register_id ? registerMap[r.register_id] ?? "Caja" : "—"}</div>
                     </div>
                     <div className="text-right font-semibold">{formatMoney(r.total_sales)}</div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                    <div className="rounded-xl bg-neutral-50 p-2">
-                      <div className="text-[11px] uppercase tracking-wide text-neutral-500">Efectivo</div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2">
+                      <div className="text-[11px] uppercase tracking-wide text-[#5B6470]">Efectivo</div>
                       <div className="font-semibold">{formatMoney(r.total_cash)}</div>
                     </div>
-                    <div className="rounded-xl bg-neutral-50 p-2">
-                      <div className="text-[11px] uppercase tracking-wide text-neutral-500">Tickets</div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2">
+                      <div className="text-[11px] uppercase tracking-wide text-[#5B6470]">Tickets</div>
                       <div className="font-semibold">{r.total_tickets}</div>
                     </div>
                   </div>
@@ -484,7 +482,7 @@ export default function CashClosuresHistoryPage() {
             <div className="hidden overflow-x-auto overflow-y-visible pb-36 md:block">
               <table className="min-w-full text-xs">
               <thead>
-                <tr className="border-b bg-neutral-50">
+                <tr className="border-b bg-[#F7F8FA]">
                   <th className="text-left py-2 px-2">Fecha</th>
                   <th className="text-left py-2 px-2">Sucursal</th>
                   <th className="text-left py-2 px-2">Caja</th>
@@ -520,6 +518,6 @@ export default function CashClosuresHistoryPage() {
           </>
         )}
       </section>
-    </main>
+    </div>
   );
 }

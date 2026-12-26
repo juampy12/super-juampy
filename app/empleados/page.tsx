@@ -131,7 +131,7 @@ export default function EmpleadosPage() {
   if (!ready) return null;
 
   return (
-    <main className="p-4 max-w-4xl mx-auto space-y-4">
+    <div className="p-4 max-w-4xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Empleados</h1>
         <button onClick={openNew}
@@ -258,6 +258,6 @@ export default function EmpleadosPage() {
           </table>
         </div>
       )}
-    </main>
+    </div>
   );
 }

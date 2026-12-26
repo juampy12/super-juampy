@@ -364,16 +364,16 @@ export default function SalesHistorialPage() {
 
   if (!isSupervisor) {
     return (
-      <main className="p-4">
+      <div className="p-4">
         <div className="rounded-xl border p-6 text-center text-sm text-neutral-500">
           Esta página es solo para supervisores.
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
+    <div className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
       {voidTarget && (
         <VoidModal
           sale={voidTarget}
@@ -715,6 +715,6 @@ export default function SalesHistorialPage() {
           </>
         )}
       </section>
-    </main>
+    </div>
   );
 }

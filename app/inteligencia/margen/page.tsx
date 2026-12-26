@@ -148,7 +148,7 @@ export default function Page() {
   if (!isSupervisor) return null;
 
   return (
-    <main className="mx-auto max-w-7xl overflow-x-hidden p-3 sm:p-4">
+    <div className="mx-auto max-w-7xl overflow-x-hidden p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold sm:text-2xl">IA — Sugerencias de margen</h1>
@@ -322,6 +322,6 @@ export default function Page() {
         <b>Nivel</b>: mide cuán grande es el cambio recomendado (por %). <br />
         <b>Alta</b> ≥ 10%, <b>Media</b> ≥ 5%, <b>Baja</b> &gt; 0.1%, <b>OK</b> ≈ sin cambio.
       </div>
-    </main>
+    </div>
   );
 }

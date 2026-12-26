@@ -898,18 +898,18 @@ export default function MarketingPage() {
 
   if (!isSupervisor) {
     return (
-      <main className="p-4">
+      <div className="p-4">
         <div className="rounded-xl border p-6 text-center text-sm text-neutral-500">
           Esta página es solo para supervisores.
         </div>
-      </main>
+      </div>
     );
   }
 
   const offerLabel = getOfferLabel(selectedOffer);
 
   return (
-    <main className="p-4 space-y-6 max-w-5xl">
+    <div className="p-4 space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl font-semibold">Marketing — Generador de posts</h1>
         <p className="text-sm text-neutral-500 mt-1">
@@ -1135,6 +1135,6 @@ export default function MarketingPage() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }
