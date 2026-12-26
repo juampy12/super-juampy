@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Icon from "@/app/_components/ui/Icon";
+import { formatARS } from "@/lib/format";
 import { getPosEmployee } from "@/lib/posSession";
 import { parseMoneyInput } from "@/lib/cashShift";
 
@@ -28,7 +30,7 @@ const COUNTERS_KEY = "sj_carga_rapida_contadores_v1";
 
 function money(n: number | null | undefined) {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return "—";
-  return `$${Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatARS(n);
 }
 function dateAR(ts: string | null | undefined) {
   if (!ts) return null;
@@ -44,14 +46,14 @@ function loadCounters(): Counters {
 }
 
 const BADGE: Record<string, { text: string; cls: string; help: string }> = {
-  catalog: { text: "NUEVO · SEPA", cls: "bg-emerald-600", help: "No está cargado. Datos del catálogo SEPA: revisá el nombre y poné el precio." },
-  none: { text: "DESCONOCIDO", cls: "bg-neutral-700", help: "No está cargado ni en SEPA. Escribí el nombre y el precio." },
-  exists: { text: "YA EXISTE", cls: "bg-blue-600", help: "Escribí el precio nuevo y Enter, o Enter vacío para dejarlo igual." },
-  exists_no_price: { text: "SIN PRECIO", cls: "bg-amber-500", help: "Está cargado pero sin precio. Poné el precio y Enter." },
-  inactive: { text: "DESACTIVADO", cls: "bg-orange-600", help: "Este código existe pero está desactivado. Podés reactivarlo (queda registrado) o pasar al siguiente." },
-  conflict: { text: "CONFLICTO", cls: "bg-red-600", help: "Hay más de un producto activo con este código. No se elige ninguno: revisalos en Catálogo." },
-  scale: { text: "BALANZA", cls: "bg-purple-600", help: "Es una etiqueta de balanza. Los pesables se cargan por PLU en Catálogo." },
-  invalid: { text: "CÓDIGO INVÁLIDO", cls: "bg-red-600", help: "El código leído no es válido. Volvé a escanear." },
+  catalog: { text: "Nuevo, con datos de SEPA", cls: "sj-chip-ok", help: "No está cargado. Datos del catálogo SEPA: revisá el nombre y poné el precio." },
+  none: { text: "No está en ningún catálogo", cls: "sj-chip-neutro", help: "No está cargado ni en SEPA. Escribí el nombre y el precio." },
+  exists: { text: "Ya existe", cls: "sj-chip-info", help: "Escribí el precio nuevo y Enter, o Enter vacío para dejarlo igual." },
+  exists_no_price: { text: "Cargado sin precio", cls: "sj-chip-aviso", help: "Está cargado pero sin precio. Poné el precio y Enter." },
+  inactive: { text: "Desactivado", cls: "sj-chip-aviso", help: "Este código existe pero está desactivado. Podés reactivarlo (queda registrado) o pasar al siguiente." },
+  conflict: { text: "Código repetido", cls: "sj-chip-error", help: "Hay más de un producto activo con este código. No se elige ninguno: revisalos en Catálogo." },
+  scale: { text: "Etiqueta de balanza", cls: "sj-chip-info", help: "Es una etiqueta de balanza. Los pesables se cargan por PLU en Catálogo." },
+  invalid: { text: "Código inválido", cls: "sj-chip-error", help: "El código leído no es válido. Volvé a escanear." },
 };
 
 export default function CargaRapidaPage() {
@@ -310,12 +312,12 @@ export default function CargaRapidaPage() {
     void save();
   }
 
-  if (allowed === null) return <main className="p-4 text-sm text-neutral-500">Cargando…</main>;
+  if (allowed === null) return <div className="p-4 text-sm text-[#5B6470]">Cargando…</div>;
   if (!allowed) {
     return (
-      <main className="mx-auto max-w-xl p-4">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">La carga rápida es solo para supervisores.</div>
-      </main>
+      <div className="mx-auto max-w-xl p-4">
+        <div className="rounded-md bg-[#FFF1D6] p-4 text-sm text-[#8A5300]">La carga rápida es solo para supervisores.</div>
+      </div>
     );
   }
 
@@ -326,169 +328,208 @@ export default function CargaRapidaPage() {
   const canSave = isNew || isExisting;
   const existing = lookup && (lookup.status === "exists" || lookup.status === "exists_no_price") ? lookup.product : null;
 
+  // Fase 5: escanear → revisar el nombre → precio → Enter → siguiente. El
+  // historial de la sesión queda a la derecha (debajo en pantallas chicas).
+  const doneList = recent.filter((r) => !Number.isNaN(r.price));
+  const typedPrice = price.trim() !== "" ? parseMoneyInput(price) : null;
+  const pctChange = existing && existing.price > 0 && typedPrice !== null && Number.isFinite(typedPrice)
+    ? ((typedPrice - existing.price) / existing.price) * 100
+    : null;
   return (
-    <main className="mx-auto max-w-4xl space-y-4 p-3 sm:p-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Carga rápida</h1>
-          <p className="text-sm text-neutral-500">Escaneá, poné el precio y Enter. Esc limpia. Los precios de SEPA nunca se usan.</p>
-        </div>
-        <div className="flex gap-2 text-center text-xs" data-testid="counters">
-          <div className="rounded-xl border bg-white px-3 py-2"><div className="text-xl font-bold text-emerald-700" data-testid="count-created">{counters.created}</div>creados</div>
-          <div className="rounded-xl border bg-white px-3 py-2"><div className="text-xl font-bold text-blue-700" data-testid="count-updated">{counters.updated}</div>precios nuevos</div>
-          <div className="rounded-xl border bg-white px-3 py-2"><div className="text-xl font-bold text-neutral-700" data-testid="count-unchanged">{counters.unchanged}</div>sin cambios</div>
-          <button type="button" className="self-end text-[11px] text-neutral-400 underline" onClick={() => setCounters({ created: 0, updated: 0, unchanged: 0 })}>reiniciar</button>
-        </div>
-      </header>
+    <div className="sj-carga">
+      <div className="sj-carga-main">
+        <header className="sj-carga-head">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Carga rápida</h1>
+            <p className="text-sm text-[#5B6470]">Escaneá, revisá el nombre, escribí el precio y Enter. <kbd>Esc</kbd> limpia. Los precios de SEPA nunca se usan.</p>
+          </div>
+          <div className="sj-carga-cont num" data-testid="counters">
+            <span><b className="text-[#1E7D3A]" data-testid="count-created">{counters.created}</b> creados</span>
+            <span><b className="text-[#1A5FA8]" data-testid="count-updated">{counters.updated}</b> precios nuevos</span>
+            <span><b data-testid="count-unchanged">{counters.unchanged}</b> sin cambios</span>
+            <button type="button" className="sj-link" onClick={() => setCounters({ created: 0, updated: 0, unchanged: 0 })}>Reiniciar</button>
+          </div>
+        </header>
 
-      {flash && (
-        <div key={flash.at} role="status" data-testid="flash" className={`rounded-xl px-4 py-3 text-sm font-medium ${Number.isNaN(flash.price) ? "bg-amber-100 text-amber-900" : "bg-emerald-600 text-white"}`}>
-          {Number.isNaN(flash.price)
-            ? flash.name
-            : flash.kind === "alta" ? `✓ Creado: ${flash.name} — ${money(flash.price)}`
-            : flash.kind === "precio" ? `✓ Precio actualizado: ${flash.name} — ${money(flash.old)} → ${money(flash.price)}`
-            : `✓ Sin cambios: ${flash.name} — ${money(flash.price)}`}
-        </div>
-      )}
-
-      <section className="space-y-4 rounded-2xl border bg-white p-4 shadow-sm sm:p-5">
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-neutral-700">Código de barras</span>
-          <input
-            ref={codeRef}
-            data-testid="code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            onKeyDown={onCodeKeyDown}
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={saving}
-            placeholder="Escaneá el producto…"
-            className="w-full rounded-xl border-2 border-neutral-300 px-4 py-4 font-mono text-2xl tracking-wider outline-none focus:border-black"
-          />
-        </label>
-
-        {looking && <div className="text-sm text-neutral-500">Buscando…</div>}
-
-        {lookup && badge && (
-          <div className="space-y-4" data-testid="result" data-status={status}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-3 py-1 text-xs font-bold text-white ${badge.cls}`} data-testid="badge">{badge.text}</span>
-              <span className="text-sm text-neutral-600">{badge.help}</span>
-            </div>
-
-            {lookup.status === "catalog" && (
-              <div className="text-xs text-neutral-500" data-testid="sepa-ref">
-                SEPA: {[lookup.catalog.nombre, lookup.catalog.marca, [lookup.catalog.cantidad, lookup.catalog.unidad].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}
-              </div>
-            )}
-
-            {existing && (
-              <div className="rounded-xl bg-neutral-50 p-3">
-                <div className="text-lg font-semibold" data-testid="existing-name">{existing.name}</div>
-                <div className="text-sm text-neutral-600" data-testid="existing-price">
-                  Código {existing.sku}{existing.exact ? "" : " (equivalente)"} · Precio actual <b>{existing.price > 0 ? money(existing.price) : "sin precio"}</b>
-                  {existing.price_updated_at && existing.price > 0 ? ` · actualizado el ${dateAR(existing.price_updated_at)}` : ""}
-                </div>
-              </div>
-            )}
-
-            {(lookup.status === "inactive" || lookup.status === "conflict") && (
-              <ul className="divide-y rounded-xl border" data-testid="product-list">
-                {lookup.products.map((p) => (
-                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                    <span><b>{p.name}</b> · código {p.sku} · {p.price > 0 ? money(p.price) : "sin precio"} {p.active ? "" : "· desactivado"}</span>
-                    {lookup.status === "inactive" && (
-                      <button type="button" disabled={saving} onClick={() => void reactivate(p)} className="rounded-lg bg-orange-600 px-3 py-1.5 font-semibold text-white disabled:opacity-50">
-                        Reactivar
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {lookup.status === "scale" && (
-              <div className="rounded-xl bg-purple-50 p-3 text-sm text-purple-900">PLU {lookup.plu} · importe de la etiqueta {money(lookup.label_price)}</div>
-            )}
-
-            {canSave && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                {isNew && (
-                  <label className="block sm:col-span-2">
-                    <span className="mb-1 block text-sm font-medium text-neutral-700">Nombre</span>
-                    <input
-                      ref={nameRef}
-                      data-testid="name"
-                      value={name}
-                      onChange={(e) => { setName(e.target.value); setNameTouched(true); }}
-                      onKeyDown={onNameKeyDown}
-                      maxLength={200}
-                      autoComplete="off"
-                      className="w-full rounded-xl border px-3 py-3 text-lg"
-                    />
-                    {lookup.status === "catalog" && nameTouched && name !== lookup.suggested_name && (
-                      <span className="text-xs text-neutral-500">Editado a mano: se guarda tal cual.</span>
-                    )}
-                  </label>
-                )}
-                <label className={`block ${isNew ? "" : "sm:col-span-3"}`}>
-                  <span className="mb-1 block text-sm font-medium text-neutral-700">
-                    {isExisting && status === "exists" ? "Precio nuevo (Enter vacío = igual)" : "Precio de venta"}
-                  </span>
-                  <div className="flex items-center rounded-xl border-2 border-neutral-300 px-3 focus-within:border-black">
-                    <span className="text-neutral-400">$</span>
-                    <input
-                      ref={priceRef}
-                      data-testid="price"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      onKeyDown={onPriceKeyDown}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder={existing && existing.price > 0 ? String(existing.price).replace(".", ",") : "0"}
-                      className="w-full bg-transparent px-2 py-3 text-2xl font-semibold outline-none"
-                    />
-                  </div>
-                </label>
-              </div>
-            )}
-
-            {canSave && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" data-testid="save" disabled={saving} onClick={() => void save()} className="rounded-xl bg-black px-6 py-3 font-semibold text-white disabled:opacity-50">
-                  {saving ? "Guardando…" : "Guardar (Enter)"}
-                </button>
-                <button type="button" onClick={resetForNext} className="rounded-xl border px-4 py-3 text-sm">Siguiente (Esc)</button>
-              </div>
-            )}
+        {flash && (
+          <div key={flash.at} role="status" data-testid="flash" className={`sj-carga-flash ${Number.isNaN(flash.price) ? "is-aviso" : ""}`}>
+            <Icon name={Number.isNaN(flash.price) ? "alert-triangle" : "check"} size={16} />
+            <span className="num">{Number.isNaN(flash.price)
+              ? flash.name
+              : flash.kind === "alta" ? `Creado: ${flash.name} — ${money(flash.price)}`
+              : flash.kind === "precio" ? `Precio actualizado: ${flash.name} — ${money(flash.old)} → ${money(flash.price)}`
+              : `Sin cambios: ${flash.name} — ${money(flash.price)}`}</span>
           </div>
         )}
 
-        {error && <div role="alert" data-testid="error" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-      </section>
-
-      {recent.length > 0 && (
-        <section className="rounded-2xl border bg-white p-4">
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="font-semibold">Últimos guardados</span>
-            <span className="text-xs text-neutral-400">{lastMs.lookup !== undefined ? `búsqueda ${lastMs.lookup} ms` : ""}{lastMs.save !== undefined ? ` · guardado ${lastMs.save} ms` : ""}</span>
+        <section className="sj-panel sj-carga-card">
+          <div className="sj-carga-scan">
+            <label className="sj-pos-scan-field" style={{ height: 56 }}>
+              <Icon name="scan-barcode" size={24} className="shrink-0 text-[#1A5FA8]" />
+              <span className="sr-only">Código de barras</span>
+              <input
+                ref={codeRef}
+                data-testid="code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onKeyDown={onCodeKeyDown}
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                readOnly={saving}
+                placeholder="Escaneá el producto…"
+                className="num"
+                style={{ fontSize: 22, letterSpacing: "0.03em" }}
+              />
+              <kbd>Esc limpia</kbd>
+            </label>
           </div>
-          <ul className="divide-y text-sm" data-testid="recent">
-            {recent.filter((r) => !Number.isNaN(r.price)).map((r) => (
-              <li key={r.at} className="flex justify-between py-1.5">
-                <span><span className="mr-2 text-xs uppercase text-neutral-400">{r.kind === "alta" ? "alta" : r.kind === "precio" ? "precio" : "igual"}</span>{r.name}</span>
-                <span className="font-medium">{r.kind === "precio" ? `${money(r.old)} → ${money(r.price)}` : money(r.price)}</span>
+
+          {looking && <div className="px-5 py-3 text-sm text-[#5B6470]">Buscando…</div>}
+
+          {!lookup && !looking && (
+            <div className="sj-carga-vacio">
+              <Icon name="barcode" size={28} />
+              <p>Escaneá un producto para ver si ya está cargado y ponerle precio.</p>
+            </div>
+          )}
+
+          {lookup && badge && (
+            <div className="sj-carga-res" data-testid="result" data-status={status}>
+              <div className="sj-carga-prod">
+                <div className="min-w-0">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className={`sj-chip ${badge.cls}`} data-testid="badge">{badge.text}</span>
+                    <span className="text-sm text-[#5B6470]">{badge.help}</span>
+                  </div>
+
+                  {lookup.status === "catalog" && (
+                    <div className="text-xs text-[#5B6470]" data-testid="sepa-ref">
+                      SEPA: {[lookup.catalog.nombre, lookup.catalog.marca, [lookup.catalog.cantidad, lookup.catalog.unidad].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
+                    </div>
+                  )}
+
+                  {existing && (
+                    <>
+                      <h2 className="sj-carga-nombre" data-testid="existing-name">{existing.name}</h2>
+                      <div className="sj-carga-meta num" data-testid="existing-price">
+                        <span>Código <b>{existing.sku}</b>{existing.exact ? "" : " (equivalente)"}</span>
+                        <span>Precio actual <b>{existing.price > 0 ? money(existing.price) : "sin precio"}</b></span>
+                        {existing.price_updated_at && existing.price > 0 ? <span>Actualizado el {dateAR(existing.price_updated_at)}</span> : null}
+                      </div>
+                    </>
+                  )}
+
+                  {canSave && isNew && (
+                    <label className="mt-2 block">
+                      <span className="sj-lbl">Nombre</span>
+                      <input
+                        ref={nameRef}
+                        data-testid="name"
+                        value={name}
+                        onChange={(e) => { setName(e.target.value); setNameTouched(true); }}
+                        onKeyDown={onNameKeyDown}
+                        maxLength={200}
+                        autoComplete="off"
+                        className="w-full"
+                        style={{ fontSize: 20, fontWeight: 600, height: 48 }}
+                      />
+                      {lookup.status === "catalog" && nameTouched && name !== lookup.suggested_name && (
+                        <span className="text-xs text-[#5B6470]">Editado a mano: se guarda tal cual.</span>
+                      )}
+                    </label>
+                  )}
+                </div>
+
+                {canSave && (
+                  <div className="sj-carga-precio">
+                    <label className="block">
+                      <span className="sj-lbl">{isExisting && status === "exists" ? "Precio nuevo (Enter vacío = igual)" : "Precio de venta"}</span>
+                      <span className="sj-campo-box sj-campo-foco sj-carga-precio-box">
+                        <span className="text-[#5B6470]">$</span>
+                        <input
+                          ref={priceRef}
+                          data-testid="price"
+                          value={price}
+                          onChange={(e) => setPrice(e.target.value)}
+                          onKeyDown={onPriceKeyDown}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder={existing && existing.price > 0 ? String(existing.price).replace(".", ",") : "0"}
+                          className="sj-campo-input precio"
+                        />
+                      </span>
+                    </label>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B6470]">
+                      <span><kbd>Enter</kbd> guarda y sigue</span>
+                      {pctChange !== null && Math.abs(pctChange) >= 0.05 && (
+                        <span className={`num ${Math.abs(pctChange) >= 30 ? "font-semibold text-[#8A5300]" : ""}`}>
+                          {pctChange > 0 ? "+" : ""}{pctChange.toLocaleString("es-AR", { maximumFractionDigits: 1 })} % sobre el actual
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" data-testid="save" disabled={saving} onClick={() => void save()} className="sj-btn sj-btn-prim h-10 flex-1">
+                        {saving ? "Guardando…" : "Guardar (Enter)"}
+                      </button>
+                      <button type="button" onClick={resetForNext} className="sj-btn h-10">Siguiente (Esc)</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {(lookup.status === "inactive" || lookup.status === "conflict") && (
+                <ul className="mx-5 mb-4 divide-y rounded-md border" data-testid="product-list">
+                  {lookup.products.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                      <span className="num"><b>{p.name}</b>, código {p.sku}, {p.price > 0 ? money(p.price) : "sin precio"}{p.active ? "" : ", desactivado"}</span>
+                      {lookup.status === "inactive" && (
+                        <button type="button" disabled={saving} onClick={() => void reactivate(p)} className="sj-btn sj-btn-prim h-8">
+                          Reactivar
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {lookup.status === "scale" && (
+                <div className="mx-5 mb-4 rounded-md bg-[#E8F0FA] p-3 text-sm text-[#1A5FA8] num">PLU {lookup.plu}, importe de la etiqueta {money(lookup.label_price)}</div>
+              )}
+            </div>
+          )}
+
+          {error && <div role="alert" data-testid="error" className="mx-5 mb-4 rounded-md bg-[#FCE8EE] p-3 text-sm text-[#9F1239]">{error}</div>}
+
+          <div className="sj-carga-pie">
+            El precio es el mismo para todas las sucursales. No cambia stock, costos ni ofertas. Para pesables, PLU o stock inicial usá <Link href="/catalogo" className="underline">Catálogo</Link>.
+          </div>
+        </section>
+      </div>
+
+      <section className="sj-panel sj-carga-hist" aria-label="Productos cargados en esta sesión">
+        <div className="flex items-center justify-between border-b border-[#ECEEF1] px-4 py-3">
+          <h2 className="text-base font-semibold">Esta sesión</h2>
+          <span className="text-xs text-[#5B6470] num">{lastMs.lookup !== undefined ? `búsqueda ${lastMs.lookup} ms` : ""}{lastMs.save !== undefined ? `, guardado ${lastMs.save} ms` : ""}</span>
+        </div>
+        {doneList.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-[#5B6470]">Todavía no guardaste productos en esta sesión.</p>
+        ) : (
+          <ul className="sj-carga-lista" data-testid="recent">
+            {doneList.map((r) => (
+              <li key={r.at}>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium" title={r.name}>{r.name}</span>
+                  <span className={`sj-chip ${r.kind === "alta" ? "sj-chip-ok" : r.kind === "precio" ? "sj-chip-aviso" : "sj-chip-neutro"}`} style={{ height: 20, fontSize: 11 }}>
+                    {r.kind === "alta" ? "Creado" : r.kind === "precio" ? "Precio nuevo" : "Sin cambios"}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right font-medium num">{r.kind === "precio" ? <>{money(r.old)}<br />→ {money(r.price)}</> : money(r.price)}</span>
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      <p className="text-xs text-neutral-400">
-        El precio es el mismo para todas las sucursales. No cambia stock, costos ni ofertas. Para pesables, PLU o stock inicial usá <Link href="/catalogo" className="underline">Catálogo</Link>.
-      </p>
-    </main>
+        )}
+      </section>
+    </div>
   );
 }

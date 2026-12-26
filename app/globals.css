@@ -61,6 +61,12 @@
   --color-sj-offline: var(--sj-offline);
 }
 
+/* Tailwind v4 usa el color del texto como borde por defecto (los paneles se
+   veían con borde negro). El borde por defecto pasa a ser el gris del sistema. */
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--sj-linea); }
+}
+
 html { color-scheme: light; font-size: 16px; height: 100%; }
 body {
   margin: 0;
@@ -306,3 +312,35 @@ span.sj-qty-v { width: auto; min-width: 44px; padding: 0 6px; }
   .sj-pos-grid { grid-template-columns: minmax(0, 1fr); }
   .sj-pos-cart { max-height: 50vh; }
 }
+
+/* ====== Carga rápida (fase 5) ====== */
+.sj-carga { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px 0; align-items: start; }
+.sj-carga-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sj-carga-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.sj-carga-cont { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font-size: 13px; color: var(--sj-gris); }
+.sj-carga-cont b { font-size: 20px; color: var(--sj-tinta); margin-right: 3px; }
+.sj-carga-flash { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 6px; background: var(--sj-exito); color: #fff; font-size: 14px; font-weight: 500; }
+.sj-carga-flash.is-aviso { background: var(--sj-aviso-bg); color: var(--sj-aviso); }
+.sj-carga-card { overflow: hidden; }
+.sj-carga-scan { padding: 14px; border-bottom: 1px solid var(--sj-linea-suave); }
+.sj-carga-vacio { display: flex; align-items: center; gap: 12px; padding: 22px 20px; color: var(--sj-gris); font-size: 14px; }
+.sj-carga-prod { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: end; padding: 18px 20px; }
+.sj-carga-nombre { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sj-carga-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 13px; color: var(--sj-gris); }
+.sj-carga-meta b { color: var(--sj-tinta); font-weight: 600; }
+.sj-carga-precio-box { height: 72px; }
+.sj-carga-precio-box .sj-campo-input { font-size: 44px; }
+.sj-carga-pie { padding: 10px 20px; border-top: 1px solid var(--sj-linea-suave); font-size: 12px; color: var(--sj-gris); }
+.sj-carga-hist { position: sticky; top: 12px; max-height: calc(100dvh - 90px); display: flex; flex-direction: column; overflow: hidden; }
+.sj-carga-lista { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.sj-carga-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--sj-linea-suave); font-size: 13px; }
+@media (max-width: 1100px), (max-height: 680px) {
+  .sj-carga { grid-template-columns: minmax(0, 1fr); padding: 10px 0; gap: 10px; }
+  .sj-carga-prod { grid-template-columns: minmax(0, 1fr) 240px; padding: 12px 14px; gap: 14px; }
+  .sj-carga-nombre { font-size: 22px; }
+  .sj-carga-precio-box { height: 58px; }
+  .sj-carga-precio-box .sj-campo-input { font-size: 34px; }
+  .sj-carga-scan { padding: 10px; }
+  .sj-carga-hist { position: static; max-height: none; }
+}
+@media (max-width: 700px) { .sj-carga-prod { grid-template-columns: minmax(0, 1fr); } }
