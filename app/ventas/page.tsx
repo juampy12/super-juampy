@@ -10,6 +10,7 @@ import { isMobileViewport, isStandalonePwa } from "@/lib/useIsMobile";
 import { addToQueue, getFailedQueue, retryFailedSale, discardFailedSale, type FailedSale } from "@/lib/offlineQueue";
 import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCache, getCacheSavedAt } from "@/lib/productCache";
 import { useOnlineSync } from "@/lib/useOnlineSync";
+import OfflineSyncPanel from "@/components/OfflineSyncPanel";
 import CashShiftBanner from "@/app/_components/CashShiftBanner";
 import { getHolds, saveHold, removeHold, toHoldItem, fromHoldItem, type Hold } from "@/app/ventas/lib/hold";
 import { collectRemovedLines, restoreRemovedLines, type RemovedLine } from "@/app/ventas/lib/cartUndo";
@@ -852,6 +853,7 @@ export default function VentasPage() {
   const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
   const [recentSalesLoading, setRecentSalesLoading] = useState(false);
   const [showFailedSales, setShowFailedSales] = useState(false);
+  const [showOfflinePanel, setShowOfflinePanel] = useState(false);
   const [failedSales, setFailedSales] = useState<FailedSale[]>([]);
   // Último recurso cuando ensureSession() no tiene con qué reautenticar en
   // silencio (ni memoria ni respaldo cifrado): pedirle el PIN al cajero.
@@ -1787,6 +1789,16 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
             </div>
           )}
           <button
+            onClick={() => setShowOfflinePanel(true)}
+            data-testid="offline-panel-button"
+            className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+              pendingCount > 0 ? "bg-orange-50 border-orange-300 text-orange-800" : "bg-white border-neutral-300 text-neutral-700"
+            } hover:bg-neutral-50`}
+            title="Ventas guardadas en esta caja: pendientes, sincronizadas y con error"
+          >
+            📶 Ventas offline{pendingCount > 0 ? ` (${pendingCount} sin enviar)` : ""}
+          </button>
+          <button
             onClick={holdCart}
             className="rounded-lg border px-3 py-2 text-sm font-medium bg-blue-50 border-blue-300 text-blue-700 hover:bg-blue-100"
             title="Poner carrito en espera"
@@ -2017,6 +2029,14 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
             )}
           </div>
         </div>
+      )}
+
+      {showOfflinePanel && (
+        <OfflineSyncPanel
+          refreshKey={pendingCount}
+          onClose={() => setShowOfflinePanel(false)}
+          onOpenFailed={() => { setShowOfflinePanel(false); setShowFailedSales(true); }}
+        />
       )}
 
       {showFailedSales && (

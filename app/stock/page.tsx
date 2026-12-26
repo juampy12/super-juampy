@@ -44,12 +44,20 @@ export default function StockPage() {
   const [supCode, setSupCode] = useState("");
   const [supPin, setSupPin] = useState("");
 
-  // paginación (client-side: rows trae el set completo, all:true)
+  // Fase 4: paginación en el SERVIDOR. `rows` es solo la página actual y
+  // `total` la cantidad de productos que cumplen el filtro.
   const pageSize = 200;
   const [page, setPage] = useState<number>(0);
+  const [total, setTotal] = useState<number>(0);
+  const [lastMs, setLastMs] = useState<number | null>(null);
 
   // cambios: product_id -> stock nuevo (string para permitir vacío)
   const [newStockById, setNewStockById] = useState<Record<string, string>>({});
+  // Fase 4: foto del producto al momento de editarlo, para que los cambios
+  // sobrevivan al cambiar de página o de búsqueda, y sucursal a la que
+  // pertenecen (nunca se guardan en otra).
+  const [editSnapById, setEditSnapById] = useState<Record<string, Row>>({});
+  const [editStoreId, setEditStoreId] = useState<string>("");
 
   // ✅ verificación contra DB (product_stocks) bajo demanda
   const [dbCheckById, setDbCheckById] = useState<Record<string, DbCheck>>({});
@@ -122,31 +130,21 @@ export default function StockPage() {
   }
 
   /**
-   * search:
-   * - default: reemplaza rows y limpia cambios (seguro)
-   * - keepEdits=true: NO pide confirmación y NO limpia cambios (para paginar sin perder lo tipeado)
-   *
-   * Trae el set COMPLETO (all:true, ya arreglado en la ruta para paginar de
-   * verdad más allá de 1000) — el paginado de a pageSize es un slice local.
-   *
+   * search (fase 4): pide UNA página al servidor (page_mode). Los cambios
+   * tipeados se conservan siempre (están guardados con su foto del producto);
+   * solo se descartan al cambiar de sucursal, con confirmación.
    * storeOverride: permite buscar contra una sucursal específica (snapshot)
    */
   async function search(opts?: {
     forceQuery?: string | null;
-    keepEdits?: boolean;
     storeOverride?: string;
+    page?: number;
   }): Promise<{ count: number }> {
     const effectiveStoreId = (opts?.storeOverride ?? storeId) || "";
     if (!effectiveStoreId) return { count: 0 };
 
-    const keepEdits = opts?.keepEdits ?? false;
     const forceQuery = opts?.forceQuery ?? undefined;
-
-    if (!keepEdits) {
-      if (!confirmDiscardIfNeeded("Buscar/recargar", effectiveStoreId)) {
-        return { count: rows.length };
-      }
-    }
+    const targetPage = Math.max(0, opts?.page ?? 0);
 
     // ✅ cada búsqueda tiene un id; si llega una respuesta vieja, se ignora
     const mySeq = ++searchSeq.current;
@@ -161,16 +159,21 @@ export default function StockPage() {
         body: JSON.stringify({
           store_id: effectiveStoreId,
           query: q,
-          all: true,
+          page_mode: true,
+          page: targetPage,
+          page_size: pageSize,
           ...(supplierId ? { supplier_id: supplierId } : {}),
         }),
       });
       if (!res.ok) throw new Error(`Error ${res.status}`);
 
-      const data = (await res.json()) as any[];
+      const json = (await res.json()) as { store_id?: string; total?: number; rows?: any[]; ms?: number };
 
       // ✅ si esta respuesta no es la última, ignorar (evita pisadas)
       if (mySeq !== searchSeq.current) return { count: rows.length };
+      // ✅ nunca mostrar el stock de otra sucursal
+      if (json.store_id !== effectiveStoreId) throw new Error("La respuesta no corresponde a la sucursal elegida");
+      const data = json.rows ?? [];
 
       const mappedAll: Row[] = data.map((x) => ({
         id: x.id,
@@ -186,13 +189,13 @@ export default function StockPage() {
         active: typeof x.active === "boolean" ? x.active : x.active ?? null,
       }));
 
-      // ocultar desactivados
+      // el servidor ya devuelve solo activos
       const filtered = mappedAll.filter((r) => r.active !== false);
 
       setRows(filtered);
-
-      if (!keepEdits) setNewStockById({});
-      if (!keepEdits) setDbCheckById({}); // ✅ limpiamos checks al recargar (evita confusión)
+      setTotal(Number(json.total) || 0);
+      setPage(targetPage);
+      setLastMs(typeof json.ms === "number" ? json.ms : null);
 
       setTimeout(() => {
         if (mySeq !== searchSeq.current) return;
@@ -211,28 +214,24 @@ export default function StockPage() {
   }
 
   async function goPrevPage() {
-    setPage((p) => Math.max(0, p - 1));
-    setTimeout(() => firstInputRef.current?.focus(), 50);
+    if (page === 0) return;
+    await search({ page: page - 1 });
   }
 
   async function goNextPage() {
-    // rows ya trae el set COMPLETO (all:true) — paginar es solo un slice
-    // local, no hace falta pedir más al backend.
-    const nextPage = page + 1;
-    if (nextPage * pageSize >= rows.length) return;
-
-    setPage(nextPage);
-    setTimeout(() => firstInputRef.current?.focus(), 50);
+    if ((page + 1) * pageSize >= total) return;
+    await search({ page: page + 1 });
   }
 
   async function runSearchSmart() {
     const t = query.trim();
-    setPage(0);
-    await search({ forceQuery: t || null });
+    await search({ forceQuery: t || null, page: 0 });
   }
 
-  function setRowNewStock(productId: string, value: string) {
-    setNewStockById((prev) => ({ ...prev, [productId]: value }));
+  function setRowNewStock(r: Row, value: string) {
+    setNewStockById((prev) => ({ ...prev, [r.id]: value }));
+    setEditSnapById((prev) => (prev[r.id] ? prev : { ...prev, [r.id]: r }));
+    setEditStoreId(storeId);
   }
 
   function clearRowNewStock(productId: string) {
@@ -241,16 +240,19 @@ export default function StockPage() {
       delete next[productId];
       return next;
     });
+    setEditSnapById((prev) => {
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
   }
 
   function copyRowCurrentToNew(r: Row) {
     const current = Number(r.stock ?? 0);
-    setRowNewStock(r.id, String(current));
+    setRowNewStock(r, String(current));
   }
 
-  const pageRows = useMemo(() => {
-    return rows.slice(page * pageSize, (page + 1) * pageSize);
-  }, [rows, page]);
+  const pageRows = rows;
 
   function copyVisiblePageToNew() {
     setNewStockById((prev) => {
@@ -262,21 +264,31 @@ export default function StockPage() {
       }
       return next;
     });
+    setEditSnapById((prev) => {
+      const next = { ...prev };
+      for (const r of pageRows) if (!next[r.id]) next[r.id] = r;
+      return next;
+    });
+    setEditStoreId(storeId);
   }
 
+  // Cambios de TODAS las páginas: se calculan con la foto de cada producto
+  // (o con la fila de la página actual, si está a la vista y es más nueva).
   const changes = useMemo(() => {
-    const list: Array<{ id: string; current: number; next: number; delta: number }> = [];
-    for (const r of rows) {
-      const v = newStockById[r.id];
+    const list: Array<{ id: string; name: string; current: number; next: number; delta: number }> = [];
+    const visible = new Map(rows.map((r) => [r.id, r]));
+    for (const [id, v] of Object.entries(newStockById)) {
       if (v === undefined || v === "") continue;
       const parsed = Number(v);
       if (!Number.isFinite(parsed)) continue;
+      const r = visible.get(id) ?? editSnapById[id];
+      if (!r) continue;
       const current = Number(r.stock ?? 0);
       if (parsed === current) continue;
-      list.push({ id: r.id, current, next: parsed, delta: parsed - current });
+      list.push({ id, name: r.name, current, next: parsed, delta: parsed - current });
     }
     return list;
-  }, [rows, newStockById]);
+  }, [rows, newStockById, editSnapById]);
 
   const changesCount = changes.length;
 
@@ -315,6 +327,13 @@ export default function StockPage() {
     // ✅ snapshot para que NO haya dudas de a qué sucursal se guardó
     const storeIdSnap = storeId;
     const storeNameSnap = getStoreName(storeIdSnap);
+    // ✅ fase 4: los cambios se tipearon en ESTA sucursal (nunca se mezclan)
+    if (editStoreId && editStoreId !== storeIdSnap) {
+      alert("Los cambios tipeados son de otra sucursal. Se descartan por seguridad: volvé a cargarlos.");
+      setNewStockById({});
+      setEditSnapById({});
+      return;
+    }
 
     const ok = window.confirm(
       `Sucursal: ${storeNameSnap}\n\nVas a guardar ${changesCount} cambio(s) de stock.\n\n↑ ${changesSummary.up}  ↓ ${changesSummary.down}\n\n¿Confirmás?`
@@ -347,15 +366,11 @@ export default function StockPage() {
 
       // limpiamos inputs “Stock nuevo”
       setNewStockById({});
+      setEditSnapById({});
       setDbCheckById({});
 
-      // refrescar desde backend (pero con snapshot de sucursal, por seguridad)
-      setPage(0);
-      await new Promise(r => setTimeout(r, 800));
-      // Fase 3: keepEdits:true — los cambios ya se guardaron y se limpiaron arriba.
-      // Con keepEdits:false, search() usaba el estado de "hay cambios" de antes
-      // de guardar (closure vieja) y mostraba un aviso falso de cambios sin guardar.
-      await search({ keepEdits: true, storeOverride: storeIdSnap });
+      // refrescar la página actual desde el servidor (con snapshot de sucursal)
+      await search({ storeOverride: storeIdSnap, page });
 
       alert(`Stock guardado correctamente ✅\nSucursal: ${storeNameSnap}`);
     } catch (e: any) {
@@ -386,11 +401,12 @@ export default function StockPage() {
 
     // limpiar “mezcla visual”
     setRows([]);
+    setTotal(0);
     setPage(0);
     setDbCheckById({});
 
     // cargar
-    void search({ storeOverride: storeId });
+    void search({ storeOverride: storeId, page: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);
 
@@ -400,15 +416,26 @@ export default function StockPage() {
   // contexto de guardado.
   useEffect(() => {
     if (!storeId) return;
-    setPage(0);
-    void search({ keepEdits: true, storeOverride: storeId });
+    void search({ storeOverride: storeId, page: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId]);
 
+  // Fase 4: aviso del navegador si se cierra/recarga con ajustes sin guardar.
+  useEffect(() => {
+    if (changes.length === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [changes.length]);
+
   const canGoNext = useMemo(() => {
     if (loading || saving) return false;
-    return (page + 1) * pageSize < rows.length;
-  }, [loading, saving, page, rows.length]);
+    return (page + 1) * pageSize < total;
+  }, [loading, saving, page, total]);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 overflow-x-hidden p-3 sm:p-4">
@@ -431,7 +458,7 @@ export default function StockPage() {
         <div className="flex flex-wrap gap-2 items-center">
           <button
             className="px-3 py-2 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
-            onClick={() => search()}
+            onClick={() => search({ page })}
             disabled={loading || saving || !storeId}
           >
             Recargar
@@ -457,6 +484,8 @@ export default function StockPage() {
               const next = e.target.value;
               if (!confirmDiscardIfNeeded("Cambiar sucursal", storeId)) return;
               setNewStockById({});
+              setEditSnapById({});
+              setEditStoreId("");
               setDbCheckById({});
               setStoreId(next);
             }}
@@ -529,12 +558,13 @@ export default function StockPage() {
             "Cargando..."
           ) : (
             <>
-              Productos: <b>{rows.length.toLocaleString("es-AR")}</b> (activos)
+              Productos: <b data-testid="stock-total">{total.toLocaleString("es-AR")}</b> (activos)
+              {lastMs !== null && <span className="ml-1 text-xs text-gray-400">· {lastMs} ms</span>}
             </>
           )}
           {changesCount > 0 && (
-            <span className="ml-2">
-              • Cambios: <b>{changesCount}</b> (↑ {changesSummary.up} / ↓ {changesSummary.down})
+            <span className="ml-2" data-testid="pending-changes">
+              • Cambios sin guardar: <b>{changesCount}</b> (↑ {changesSummary.up} / ↓ {changesSummary.down})
             </span>
           )}
         </div>
@@ -549,6 +579,23 @@ export default function StockPage() {
           </button>
         </div>
       </div>
+
+      {changesCount > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="pending-banner">
+          <b>{changesCount} ajuste{changesCount > 1 ? "s" : ""} sin guardar</b> en {getStoreName(editStoreId || storeId)}
+          {(() => {
+            const visible = new Set(rows.map((r) => r.id));
+            const elsewhere = changes.filter((c) => !visible.has(c.id));
+            return elsewhere.length > 0 ? (
+              <span>
+                {" "}— {elsewhere.length} en otras páginas o búsquedas: {elsewhere.slice(0, 4).map((c) => `${c.name} (${c.current} → ${c.next})`).join(", ")}
+                {elsewhere.length > 4 ? "…" : ""}
+              </span>
+            ) : null;
+          })()}
+          . Se conservan al cambiar de página; tocá <b>Guardar</b> para aplicarlos.
+        </div>
+      )}
 
       <div className="space-y-3 md:hidden">
         {pageRows.length === 0 ? (
@@ -582,7 +629,7 @@ export default function StockPage() {
                       inputMode="numeric"
                       placeholder="(vacío)"
                       value={typed ?? ""}
-                      onChange={(e) => setRowNewStock(r.id, e.target.value)}
+                      onChange={(e) => setRowNewStock(r, e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Escape") clearRowNewStock(r.id); }}
                     />
                   </label>
@@ -668,7 +715,7 @@ export default function StockPage() {
                         inputMode="numeric"
                         placeholder="(vacío)"
                         value={typed ?? ""}
-                        onChange={(e) => setRowNewStock(r.id, e.target.value)}
+                        onChange={(e) => setRowNewStock(r, e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === "Escape") clearRowNewStock(r.id);
                         }}
@@ -743,7 +790,7 @@ export default function StockPage() {
 
         <div className="flex items-center justify-between gap-2 p-3 border-t bg-gray-50">
           <div className="text-xs text-gray-600">
-            Página <b>{page + 1}</b>
+            Página <b data-testid="stock-page">{page + 1}</b> de <b>{totalPages}</b>
           </div>
           <div className="flex gap-2">
             <button

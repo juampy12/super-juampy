@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import PriceChanges from "./PriceChanges";
+import OfflineSales from "./OfflineSales";
+import StockConsistency from "./StockConsistency";
 import toast from "react-hot-toast";
 import { STORES as ALL_STORES } from "@/lib/stores";
 import { getPosEmployee } from "@/lib/posSession";
@@ -539,7 +541,11 @@ export default function AuditOperationsPage() {
         </div>
       </section>
 
+      <OfflineSales />
+
       <PriceChanges from={fromDate} to={toDate} />
+
+      <StockConsistency />
     </main>
   );
 }

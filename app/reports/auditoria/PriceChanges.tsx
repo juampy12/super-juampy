@@ -10,7 +10,11 @@ const SOURCE: Record<string, string> = {
   carga_rapida: "Carga rápida",
   carga_rapida_alta: "Alta (carga rápida)",
   edicion: "Edición",
-  sin_detalle: "Otra pantalla / importación",
+  edicion_masiva: "Edición masiva",
+  importacion: "Importación de precios",
+  alta: "Alta (Catálogo)",
+  alta_masiva: "Alta masiva",
+  sin_detalle: "Sin detalle (automático o anterior)",
 };
 
 const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
