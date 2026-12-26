@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import PriceChanges from "./PriceChanges";
 import toast from "react-hot-toast";
 import { STORES as ALL_STORES } from "@/lib/stores";
 import { getPosEmployee } from "@/lib/posSession";
@@ -537,6 +538,8 @@ export default function AuditOperationsPage() {
           </table>
         </div>
       </section>
+
+      <PriceChanges from={fromDate} to={toDate} />
     </main>
   );
 }

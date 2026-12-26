@@ -352,7 +352,10 @@ export default function StockPage() {
       // refrescar desde backend (pero con snapshot de sucursal, por seguridad)
       setPage(0);
       await new Promise(r => setTimeout(r, 800));
-      await search({ keepEdits: false, storeOverride: storeIdSnap });
+      // Fase 3: keepEdits:true — los cambios ya se guardaron y se limpiaron arriba.
+      // Con keepEdits:false, search() usaba el estado de "hay cambios" de antes
+      // de guardar (closure vieja) y mostraba un aviso falso de cambios sin guardar.
+      await search({ keepEdits: true, storeOverride: storeIdSnap });
 
       alert(`Stock guardado correctamente ✅\nSucursal: ${storeNameSnap}`);
     } catch (e: any) {

@@ -21,6 +21,7 @@ export const supervisorGroups: NavGroup[] = [
     children: [
       { href: '/stock', label: 'Stock', icon: 'ti-adjustments' },
       { href: '/catalogo', label: 'Catálogo', icon: 'ti-stack' },
+      { href: '/carga-rapida', label: 'Carga rápida', icon: 'ti-barcode' },
       { href: '/ofertas', label: 'Ofertas', icon: 'ti-rosette-discount' },
       { href: '/stock-bajo', label: 'Stock bajo', icon: 'ti-alert-triangle' },
     ],

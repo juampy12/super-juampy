@@ -49,7 +49,9 @@ type CatalogRef = {
 // tal como se consultó: si el campo SKU ya no dice eso, el resultado no aplica.
 type CodeLookup =
   | { code: string; kind: "exists"; product: ProductMini }
-  | { code: string; kind: "catalog"; catalog: CatalogRef };
+  | { code: string; kind: "catalog"; catalog: CatalogRef; suggestedName: string }
+  // Fase 3: más de un producto ACTIVO con códigos equivalentes (no se elige ninguno).
+  | { code: string; kind: "conflict"; products: ProductMini[] };
 
 const LOOKUP_TIMEOUT_MS = 3000;
 
@@ -153,19 +155,25 @@ export default function CatalogoPage() {
       // Sin conexión el service worker responde 503 {offline:true} en vez de
       // rechazar: hay que mirar la respuesta, no alcanza con el catch.
       if (!res.ok) return;
-      const json = await res.json().catch(() => null);
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean; status?: string; product?: ProductMini; products?: ProductMini[];
+        catalog?: CatalogRef; suggested_name?: string;
+      } | null;
       if (!json?.ok) return;
       // El código cambió (o se limpió el form) mientras llegaba la respuesta.
       if (seq !== lookupSeqRef.current) return;
 
       if (json.status === "exists" && json.product?.id) {
-        setLookup({ code, kind: "exists", product: json.product as ProductMini });
+        setLookup({ code, kind: "exists", product: json.product });
+      } else if (json.status === "conflict" && Array.isArray(json.products)) {
+        setLookup({ code, kind: "conflict", products: json.products });
       } else if (json.status === "catalog" && json.catalog) {
-        const catalog = json.catalog as CatalogRef;
-        setLookup({ code, kind: "catalog", catalog });
-        const nombre = String(catalog.nombre ?? "").trim();
+        const catalog = json.catalog;
+        // Fase 3: nombre + marca + presentación (lib/productNaming.ts), sin duplicar.
+        const suggested = String(json.suggested_name ?? catalog.nombre ?? "").trim();
+        setLookup({ code, kind: "catalog", catalog, suggestedName: suggested });
         // Nunca pisar un nombre que ya se empezó a escribir.
-        if (nombre) setName((prev) => (prev.trim() ? prev : nombre));
+        if (suggested) setName((prev) => (prev.trim() ? prev : suggested));
       }
     } catch {
       // red caída, timeout o abort: se sigue con alta manual
@@ -724,6 +732,20 @@ export default function CatalogoPage() {
                     onKeyDown={(e) => focusNext(e, costRef)}
                     placeholder="Ej: Pan hamburguesa x6"
                   />
+                  {lookup?.kind === "conflict" && (
+                    <div className="mt-2 rounded border border-red-300 bg-red-50 p-3 text-sm" data-testid="code-conflict">
+                      <div className="font-medium">
+                        Hay {lookup.products.length} productos activos con este código (o equivalente con ceros). No se elige ninguno: revisalos en Editar / Desactivar.
+                      </div>
+                      <ul className="mt-1 list-disc pl-5">
+                        {lookup.products.map((p) => (
+                          <li key={p.id}>
+                            {p.name} (SKU {p.sku}){p.price != null ? ` — ${money(n(p.price, 0))}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {lookup?.kind === "catalog" && (
                     <div className="text-xs text-gray-500 mt-1">
                       Catálogo SEPA: {catalogRefLine(lookup.catalog) || lookup.catalog.nombre || lookup.catalog.ean}
