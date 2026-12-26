@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdmin, supabaseAdminAs } from "@/lib/supabaseAdmin";
+import { priceRoundsToZero, PRICE_TOO_SMALL_MSG } from "@/lib/money";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -48,11 +49,14 @@ export async function POST(req: Request) {
       if (!Number.isFinite(finalPrice) || finalPrice < 0) {
         return NextResponse.json({ ok: false, error: "final_price inválido" }, { status: 400 });
       }
+      if (priceRoundsToZero(finalPrice)) {
+        return NextResponse.json({ ok: false, error: PRICE_TOO_SMALL_MSG }, { status: 400 });
+      }
       finalPrice = Math.round(finalPrice * 100) / 100;
 
       const priceChanged = currentPrice === null || Math.abs(finalPrice - currentPrice) > 0.009;
 
-      const { error } = await supabaseAdmin
+      const { error } = await supabaseAdminAs(session.employee_id, "edicion")
         .from("products")
         .update({
           price: finalPrice,
@@ -88,11 +92,15 @@ export async function POST(req: Request) {
     }
 
     const withVat = cost_net * (1 + vat_rate / 100);
-    const finalPrice = Math.round(withVat * (1 + markup_rate / 100) * 100) / 100;
+    const rawPrice = withVat * (1 + markup_rate / 100);
+    if (priceRoundsToZero(rawPrice)) {
+      return NextResponse.json({ ok: false, error: PRICE_TOO_SMALL_MSG }, { status: 400 });
+    }
+    const finalPrice = Math.round(rawPrice * 100) / 100;
 
     const priceChanged = currentPrice === null || Math.abs(finalPrice - currentPrice) > 0.009;
 
-    const { error } = await supabaseAdmin
+    const { error } = await supabaseAdminAs(session.employee_id, "edicion")
       .from("products")
       .update({
         cost_net,

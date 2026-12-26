@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdminAs } from "@/lib/supabaseAdmin";
+import { priceRoundsToZero } from "@/lib/money";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
         // Modo manual: igual que /api/products/update, solo se toca price —
         // cost_net/vat_rate/markup_rate quedan como estaban.
         const finalPrice = Number(item?.final_price);
-        if (!Number.isFinite(finalPrice) || finalPrice < 0) {
+        if (!Number.isFinite(finalPrice) || finalPrice < 0 || priceRoundsToZero(finalPrice)) {
           failedIds.push(productId);
           continue;
         }
@@ -95,7 +96,7 @@ export async function POST(req: Request) {
 
     let updated = 0;
     if (ids.length > 0) {
-      const { data, error } = await supabaseAdmin.rpc("bulk_update_product_prices_v3", {
+      const { data, error } = await supabaseAdminAs(session.employee_id, "edicion_masiva").rpc("bulk_update_product_prices_v3", {
         p_ids: ids,
         p_prices: prices,
         p_cost_nets: costNets,

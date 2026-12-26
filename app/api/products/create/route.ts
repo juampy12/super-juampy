@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdmin, supabaseAdminAs } from "@/lib/supabaseAdmin";
+import { priceRoundsToZero } from "@/lib/money";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
 function pad2(n: number) {
@@ -77,7 +78,7 @@ const manual_final = body?.final_price != null ? Number(body.final_price) : NaN;
 let finalPrice: number;
 
 if (use_final_price) {
-  if (!Number.isFinite(manual_final) || manual_final <= 0) {
+  if (!Number.isFinite(manual_final) || manual_final <= 0 || priceRoundsToZero(manual_final)) {
     return NextResponse.json(
       { ok: false, error: "Precio final manual inválido" },
       { status: 400 }
@@ -111,7 +112,7 @@ if (use_final_price) {
       );
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabaseAdminAs(session.employee_id, "alta")
       .from("products")
       .insert({
         sku,
@@ -131,7 +132,11 @@ if (use_final_price) {
       console.error("Error creando producto:", error);
       // Código 23505 = unique violation (SKU duplicado): es un error de negocio, no interno
       if (error.code === "23505") {
-        return NextResponse.json({ ok: false, error: "El SKU ya existe" }, { status: 409 });
+        const equivalent = String(error.message ?? "").includes("codigo_duplicado");
+        return NextResponse.json(
+          { ok: false, error: equivalent ? "Ya existe un producto activo con ese código (o uno equivalente con ceros adelante)" : "El SKU ya existe" },
+          { status: 409 },
+        );
       }
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }

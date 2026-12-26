@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdminAs } from "@/lib/supabaseAdmin";
+import { priceRoundsToZero, PRICE_TOO_SMALL_MSG } from "@/lib/money";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -54,6 +55,10 @@ export async function POST(req: Request) {
         errors.push(`Dato inválido: ${JSON.stringify(item)}`);
         continue;
       }
+      if (priceRoundsToZero(Number(item.price))) {
+        errors.push(`${PRICE_TOO_SMALL_MSG} (${JSON.stringify(item)})`);
+        continue;
+      }
 
       // cost_net es opcional por item — si no viene o es inválido, se manda null
       // y la función SQL conserva el costo actual del producto sin pisarlo.
@@ -101,7 +106,7 @@ export async function POST(req: Request) {
     // secuenciales — evita el timeout de la función serverless con imports grandes.
     let updated = 0;
     if (ids.length > 0) {
-      const { data, error } = await supabaseAdmin.rpc("bulk_update_product_prices_v3", {
+      const { data, error } = await supabaseAdminAs(session.employee_id, "importacion").rpc("bulk_update_product_prices_v3", {
         p_ids: ids,
         p_prices: prices,
         p_cost_nets: costNets,

@@ -22,6 +22,13 @@ export async function POST(req: Request) {
       .select("id,sku,name,price,active")
       .single();
 
+    if (error && error.code === "23505") {
+      // Fase 4: reactivar no puede dejar dos productos activos con el mismo código.
+      return NextResponse.json(
+        { ok: false, error: "No se puede reactivar: ya hay un producto activo con ese código (o uno equivalente). Revisalo en Catálogo." },
+        { status: 409 },
+      );
+    }
     if (error) {
       console.error("Error actualizando estado de producto:", error);
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });

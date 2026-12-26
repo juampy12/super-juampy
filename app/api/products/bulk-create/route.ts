@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { supabaseAdmin, supabaseAdminAs } from "@/lib/supabaseAdmin";
+import { priceRoundsToZero, PRICE_TOO_SMALL_MSG } from "@/lib/money";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 import { normalizeSku } from "@/lib/sku";
 import { fetchAllRows } from "@/lib/fetchAllRows";
@@ -29,6 +30,14 @@ export async function POST(req: Request) {
 
     if (!Array.isArray(products) || products.length === 0) {
       return NextResponse.json({ ok: false, error: "Sin productos" }, { status: 400 });
+    }
+
+    const tooSmall = products.filter((p) => priceRoundsToZero(Number(p.price)));
+    if (tooSmall.length > 0) {
+      return NextResponse.json(
+        { ok: false, error: `${PRICE_TOO_SMALL_MSG} (${tooSmall.slice(0, 5).map((p) => p.sku).join(", ")})` },
+        { status: 400 },
+      );
     }
 
     const skus = products.map((p) => p.sku);
@@ -79,7 +88,7 @@ export async function POST(req: Request) {
 
     // Crear nuevos en batch
     if (toCreate.length > 0) {
-      const { error } = await supabaseAdmin.from("products").insert(
+      const { error } = await supabaseAdminAs(session.employee_id, "alta_masiva").from("products").insert(
         toCreate.map((p) => {
           // cost_net es el precio del importador (ya con IVA incluido, como en
           // bulk-price-import): vat_rate=0 evita duplicar el IVA sobre el costo,
@@ -127,7 +136,7 @@ export async function POST(req: Request) {
         costNets[i] !== null ? (Number.isFinite(p.markup_rate) ? (p.markup_rate as number) : 0) : null
       );
 
-      const { data, error } = await supabaseAdmin.rpc("bulk_update_product_prices_v3", {
+      const { data, error } = await supabaseAdminAs(session.employee_id, "importacion").rpc("bulk_update_product_prices_v3", {
         p_ids: ids,
         p_prices: prices,
         p_cost_nets: costNets,
