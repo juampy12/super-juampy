@@ -52,16 +52,16 @@ export default function PriceChanges({ from, to }: { from: string; to: string })
       {rows && rows.length > 0 && (
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-white text-left text-xs text-neutral-500">
-              <tr><th className="py-1">Fecha</th><th>Producto</th><th className="text-right">Antes</th><th className="text-right">Después</th><th>Origen</th><th>Quién</th></tr>
+            <thead className="sticky top-0 z-10 border-b bg-white text-left text-xs text-neutral-500 [&_th]:px-2 [&_th]:py-1.5">
+              <tr><th>Fecha</th><th>Producto</th><th className="text-right">Antes</th><th className="text-right">Después</th><th>Origen</th><th>Quién</th></tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y [&_td]:px-2 [&_td]:py-1.5">
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td className="py-1 whitespace-nowrap">{dt(r.at)}</td>
+                  <td className="whitespace-nowrap">{dt(r.at)}</td>
                   <td>{r.product_name ?? "—"} <span className="text-xs text-neutral-400">{r.sku}</span></td>
-                  <td className="text-right">{money(r.old_price)}</td>
-                  <td className="text-right font-medium">{money(r.new_price)}</td>
+                  <td className="whitespace-nowrap text-right">{money(r.old_price)}</td>
+                  <td className="whitespace-nowrap text-right font-medium">{money(r.new_price)}</td>
                   <td>{SOURCE[r.source] ?? r.source}</td>
                   <td>{r.employee_name ?? "—"}</td>
                 </tr>
