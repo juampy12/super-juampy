@@ -33,7 +33,17 @@ vi.mock("@/lib/supabaseAdmin", () => {
   return {
     supabaseAdmin: {
       from: table,
-      rpc: async (fn: string, args: unknown) => { state.rpcCalls.push({ fn, args }); return { data: state.verifyResult, error: null }; },
+      rpc: async (fn: string, args: unknown) => {
+        state.rpcCalls.push({ fn, args });
+        if (fn === "stock_adjust_apply") {
+          // Fase 4: stock + movimiento van juntos en una función de la base.
+          const a = args as { p_changes: Array<{ product_id: string; stock: number }>; p_note: string };
+          state.upserts.push(a.p_changes);
+          state.movements.push({ note: a.p_note });
+          return { data: a.p_changes.map((c) => ({ product_id: c.product_id, changed: true, before: 10, stored: c.stock, delta: c.stock - 10 })), error: null };
+        }
+        return { data: state.verifyResult, error: null };
+      },
     },
   };
 });
@@ -108,7 +118,7 @@ describe("A1 — /api/stock/adjust exige supervisor", () => {
     state.session = supervisor;
     const res = await POST(req({}));
     expect(res.status).toBe(200);
-    expect(state.rpcCalls).toHaveLength(0);
+    expect(state.rpcCalls.map((c) => c.fn)).toEqual(["stock_adjust_apply"]);
   });
 
   it("sin sesión: 401", async () => {

@@ -30,6 +30,21 @@ export type FailedSale = QueuedSale & {
 
 const QUEUE_KEY = "pos_offline_queue_v1";
 const FAILED_QUEUE_KEY = "failed_sales_queue_v1";
+// Fase 4: últimas ventas offline ya sincronizadas (solo para mostrarlas en la
+// caja; el registro real está en el servidor). Se guardan las últimas 30.
+const SYNCED_LOG_KEY = "pos_synced_log_v1";
+const SYNCED_LOG_MAX = 30;
+
+export type SyncedSale = {
+  id: string;
+  saleId: string | null;
+  queuedAt: number;
+  syncedAt: number;
+  total: number;
+  /** El servidor la marcó para que un supervisor la concilie. */
+  review: boolean;
+  reasons: string[];
+};
 const MAX_ATTEMPTS = 3;
 // Red de seguridad para errores 5xx: una venta pasa a "Ventas con error"
 // solo si el servidor respondió error al menos MAX_SERVER_ERRORS veces Y
@@ -217,6 +232,22 @@ export function discardFailedSale(id: string) {
   mutateList<FailedSale>(FAILED_QUEUE_KEY, (list) => list.filter((s) => s.id !== id));
 }
 
+// ── Registro de ventas sincronizadas (solo informativo) ─────────────────────
+
+export function getSyncedLog(): SyncedSale[] {
+  return readList<SyncedSale>(SYNCED_LOG_KEY).list;
+}
+
+function logSynced(entry: SyncedSale) {
+  try {
+    mutateList<SyncedSale>(SYNCED_LOG_KEY, (list) =>
+      [entry, ...list.filter((s) => s.id !== entry.id)].slice(0, SYNCED_LOG_MAX),
+    );
+  } catch {
+    // Informativo: si no hay espacio no se pierde nada (la venta ya está en el servidor).
+  }
+}
+
 // ── Sincronización ───────────────────────────────────────────────────────────
 
 type SyncResult = { synced: number; failed: number; review: number };
@@ -291,7 +322,17 @@ async function runSync(): Promise<SyncResult> {
         // Quitar SOLO esta venta, sobre la lista real del momento. Se guarda
         // inmediatamente: si el tab se cierra antes de terminar el loop, las
         // ventas ya procesadas no se re-envían.
+        const okJson = (await res.json().catch(() => ({}))) as { saleId?: string; offline_review?: string | null; review_reasons?: string[] };
         mutateList<QueuedSale>(QUEUE_KEY, (q) => q.filter((s) => s.id !== id));
+        logSynced({
+          id,
+          saleId: typeof okJson.saleId === "string" ? okJson.saleId : null,
+          queuedAt: sale.queuedAt,
+          syncedAt: Date.now(),
+          total: Number(sale.payload.total) || 0,
+          review: okJson.offline_review === "pendiente",
+          reasons: Array.isArray(okJson.review_reasons) ? okJson.review_reasons : [],
+        });
         synced++;
       } else if (res.status === 401) {
         // Sesión expirada o todavía sin cookie real (p. ej. ensureSession()

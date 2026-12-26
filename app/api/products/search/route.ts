@@ -42,6 +42,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Falta store_id" }, { status: 400 });
   }
 
+  // Fase 4: Inventario paginado en el servidor. Devuelve una página de
+  // productos activos con el stock de la sucursal y el total — sin bajar
+  // todo el catálogo al navegador.
+  const paging = body as { page_mode?: unknown; page_size?: unknown; page?: unknown };
+  if (paging.page_mode === true) {
+    const pageSize = Math.min(Math.max(Number(paging.page_size) || 200, 1), 500);
+    const page = Math.max(Math.floor(Number(paging.page) || 0), 0);
+    const t0 = Date.now();
+    const { data, error } = (await supabaseAdmin.rpc("products_stock_page", {
+      p_store: store_id,
+      p_query: query || null,
+      p_supplier_id: supplierId,
+      p_offset: page * pageSize,
+      p_limit: pageSize,
+    })) as { data: unknown; error: unknown };
+    if (error) {
+      console.error("products/search page RPC error:", error);
+      return NextResponse.json({ error: "Error al buscar productos" }, { status: 500 });
+    }
+    const out = (data ?? { total: 0, rows: [] }) as { total: number; rows: unknown[] };
+    return NextResponse.json({ store_id, page, page_size: pageSize, total: Number(out.total) || 0, rows: out.rows ?? [], ms: Date.now() - t0 });
+  }
+
   if (all) {
     // PostgREST corta cualquier respuesta (incluidas RPC) en 1000 filas
     // por defecto — hay que paginar con .range() para traer TODO el

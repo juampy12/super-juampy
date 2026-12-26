@@ -57,7 +57,8 @@ vi.mock("@/lib/supabaseAdmin", () => {
   return {
     supabaseAdmin: {
       from: builder,
-      rpc: async (fn: string, args: any) => { state.rpcCalls.push({ fn, args }); return { data: "sale-id-1", error: null }; },
+      // Fase 4: la venta se registra con pos_confirm_sale (devuelve una fila).
+      rpc: async (fn: string, args: any) => { state.rpcCalls.push({ fn, args }); return { data: [{ sale_id: "sale-id-1", duplicate: false, total: 0, offline_review: null, review_reasons: null }], error: null }; },
     },
   };
 });
@@ -115,7 +116,7 @@ describe("A2 — /api/pos/confirm bloquea productos sin precio", () => {
       { method: "debito", total_paid: 4000, breakdown: { debit: 4000 } },
     ));
     expect(res.status).toBe(200);
-    expect(state.rpcCalls[0]?.fn).toBe("confirm_sale_with_stock");
+    expect(state.rpcCalls[0]?.fn).toBe("pos_confirm_sale");
   });
 
   it("segunda unidad al 50 % se sigue vendiendo", async () => {

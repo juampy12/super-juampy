@@ -105,90 +105,33 @@ export async function POST(req: Request) {
       `Hecho por empleado ${session.employee_id} (${session.role})` +
       (isSupervisor(session) ? "" : `. Autorizó supervisor ${authorizedBy.code}${authorizedBy.name ? ` (${authorizedBy.name})` : ""}`);
 
-    // 1) Leer todos los stocks actuales en una sola query (elimina N SELECTs)
-    const productIds = changes.map((c) => c.product_id);
-    const { data: psRows, error: psErr } = await supabaseAdmin
-      .from("product_stocks")
-      .select("product_id, stock")
-      .eq("store_id", storeId)
-      .in("product_id", productIds);
+    // Fase 4: stock + movimiento en una sola transacción (stock_adjust_apply).
+    // La diferencia se calcula con el stock bloqueado en ese instante: si se
+    // vendió algo mientras se contaba, el movimiento queda correcto.
+    const { data: rows, error: rpcErr } = await supabaseAdmin.rpc("stock_adjust_apply", {
+      p_store_id: storeId,
+      p_changes: changes.map((c) => ({ product_id: c.product_id, stock: c.stock })),
+      p_reason: reason,
+      p_note: auditNote,
+    });
 
-    if (psErr) {
-      console.error("Error leyendo stocks actuales:", psErr);
+    if (rpcErr) {
+      console.error("Error en stock_adjust_apply:", rpcErr);
+      const msg = String(rpcErr.message ?? "");
+      if (rpcErr.code === "P0001" && /^(cambios_invalidos|sucursal_invalida):/.test(msg)) {
+        return NextResponse.json({ ok: false, error: msg.replace(/^[a-z_]+:\s*/, "") }, { status: 400 });
+      }
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }
 
-    const currentMap: Record<string, number> = {};
-    for (const row of psRows ?? []) {
-      currentMap[row.product_id] = Number(row.stock ?? 0);
-    }
-
-    // 2) Calcular deltas y separar noops de cambios reales
-    const results: Array<{
-      product_id: string; changed: boolean;
-      before: number; requested: number; stored: number; delta: number;
-    }> = [];
-    const changedItems: Array<Change & { current: number; delta: number }> = [];
-
-    for (const ch of changes) {
-      const current = currentMap[ch.product_id] ?? 0;
-      const delta = ch.stock - current;
-      if (delta === 0) {
-        results.push({ product_id: ch.product_id, changed: false, before: current, requested: ch.stock, stored: current, delta: 0 });
-      } else {
-        changedItems.push({ ...ch, current, delta });
-      }
-    }
-
-    if (changedItems.length > 0) {
-      // 3) Upsert batch: un solo INSERT … ON CONFLICT UPDATE para todos los productos
-      const { error: upErr } = await supabaseAdmin
-        .from("product_stocks")
-        .upsert(
-          changedItems.map((item) => ({
-            store_id: storeId,
-            product_id: item.product_id,
-            stock: item.stock,
-          })),
-          { onConflict: "store_id,product_id" }
-        );
-
-      if (upErr) {
-        console.error("Error actualizando stocks:", upErr);
-        return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
-      }
-
-      // 4) Insert batch de movimientos (un solo INSERT para todos)
-      const now = new Date().toISOString();
-      const { error: insErr } = await supabaseAdmin.from("stock_movements").insert(
-        changedItems.map((item) => ({
-          store_id: storeId,
-          product_id: item.product_id,
-          qty: Math.abs(item.delta),
-          qty_delta: item.delta,
-          delta: item.delta,
-          reason,
-          note: auditNote,
-          created_at: now,
-        }))
-      );
-
-      if (insErr) {
-        console.error("Error registrando movimientos de stock:", insErr);
-        return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
-      }
-
-      for (const item of changedItems) {
-        results.push({
-          product_id: item.product_id,
-          changed: true,
-          before: item.current,
-          requested: item.stock,
-          stored: item.stock,
-          delta: item.delta,
-        });
-      }
-    }
+    const results = ((rows ?? []) as Array<{ product_id: string; changed: boolean; before: number | string; stored: number | string; delta: number | string }>).map((r) => ({
+      product_id: r.product_id,
+      changed: r.changed,
+      before: Number(r.before),
+      requested: changes.find((c) => c.product_id === r.product_id)?.stock ?? Number(r.stored),
+      stored: Number(r.stored),
+      delta: Number(r.delta),
+    }));
 
     return NextResponse.json({ ok: true, results });
   } catch (e: any) {

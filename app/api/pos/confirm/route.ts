@@ -113,7 +113,7 @@ function paymentOk(payment: PaymentInfo) {
 function validateAndNormalizePayment(
   p: any,
   totalRaw: number,
-  opts?: { allowShortfall?: boolean }
+  opts?: { allowShortfall?: boolean; unlimitedShortfall?: boolean }
 ) {
   if (!p) return paymentError("Falta información de pago");
 
@@ -125,7 +125,9 @@ function validateAndNormalizePayment(
   const total = roundMoney(totalRaw);
   const total_paid = toNum(p.total_paid ?? p.totalPaid ?? 0, 0);
   const allowShortfall = Boolean(opts?.allowShortfall);
-  const shortfallCap = roundMoney(total * OFFLINE_SHORTFALL_CAP_PCT);
+  // Fase 4: en una venta offline ya cobrada el faltante no se rechaza (la
+  // venta queda marcada para conciliar); en vivo el tope sigue igual.
+  const shortfallCap = opts?.unlimitedShortfall ? Number.POSITIVE_INFINITY : roundMoney(total * OFFLINE_SHORTFALL_CAP_PCT);
 
   // Aceptamos breakdown viejo con "account" y lo pasamos a "cuenta_corriente"
   const raw = (p.breakdown ?? {}) as any;
@@ -284,6 +286,8 @@ async function findExistingSale(idempotencyKey: string): Promise<string | null> 
   return (data as { id?: string } | null)?.id ?? null;
 }
 
+const OFFLINE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** Hora de cobro de una venta offline (ISO); null si no es una fecha válida. */
 function parseOfflineSoldAt(v: unknown): string | null {
   if (typeof v !== "string" || v.length > 40) return null;
@@ -330,7 +334,7 @@ export async function POST(req: Request) {
     if (idempotencyKey) {
       const existingSaleId = await findExistingSale(idempotencyKey);
       if (existingSaleId) {
-        return NextResponse.json({ ok: true, saleId: existingSaleId });
+        return NextResponse.json({ ok: true, saleId: existingSaleId, duplicate: true });
       }
     }
 
@@ -356,9 +360,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No hay ítems válidos para registrar la venta" }, { status: 400 });
     }
 
+    // Fase 4: venta offline reenviada desde la cola. Las ofertas se evalúan a
+    // la hora en que se cobró (si es creíble: últimos 7 días), no a la de
+    // sincronizar. La base vuelve a validar esa hora y el turno/día.
+    const offlineResync = body.offline_resync === true;
+    const declaredSoldAt = offlineResync ? parseOfflineSoldAt((body as { offline_sold_at?: unknown }).offline_sold_at) : null;
+    const declaredMs = declaredSoldAt ? Date.parse(declaredSoldAt) : NaN;
+    const pricedAtIso =
+      Number.isFinite(declaredMs) && declaredMs <= Date.now() + 5 * 60_000 && declaredMs >= Date.now() - OFFLINE_WINDOW_MS
+        ? declaredSoldAt!
+        : new Date().toISOString();
+    const reviewReasons: string[] = [];
+
     // ✅ Siempre consultar precios y estado de la DB — nunca confiar en el cliente
     const productIds = Array.from(new Set(items.map((x) => x.product_id)));
-    const nowIso = new Date().toISOString();
+    const nowIso = pricedAtIso;
     const [{ data: prods, error: prodErr }, { data: offerRows }] = await Promise.all([
       supabaseAdmin
         .from("products")
@@ -421,10 +437,14 @@ export async function POST(req: Request) {
     const productMap = new Map<string, { price: number; list_price: number; name: string; is_weighted: boolean }>();
     for (const p of prods ?? []) {
       if (!p.active) {
-        return NextResponse.json(
-          { error: "La venta contiene productos inactivos" },
-          { status: 400 }
-        );
+        if (!offlineResync) {
+          return NextResponse.json(
+            { error: "La venta contiene productos inactivos" },
+            { status: 400 }
+          );
+        }
+        // Venta offline ya cobrada: se registra igual y se marca para conciliar.
+        if (!reviewReasons.includes("producto_inactivo")) reviewReasons.push("producto_inactivo");
       }
       productMap.set(String(p.id), {
         price: effectivePrice(toNum(p.price, 0), String(p.id)),
@@ -535,6 +555,20 @@ export async function POST(req: Request) {
       expectedTotal += roundMoney(quantity * blendedPrice);
     }
 
+    // Fase 4: el precio que cobró la caja sin conexión difiere del vigente a
+    // esa hora → se registra con el precio del servidor y se marca para
+    // conciliar (nunca se descarta ni se corrige en silencio).
+    if (offlineResync) {
+      for (const it of items) {
+        if (it.source === "scale_barcode") continue;
+        const product = productMap.get(it.product_id)!;
+        if (it.client_unit_price > 0 && Math.abs(roundMoney(it.client_unit_price) - roundMoney(product.price)) > 0.009) {
+          if (!reviewReasons.includes("precio_distinto")) reviewReasons.push("precio_distinto");
+          break;
+        }
+      }
+    }
+
     // Total esperado, solo para validar el pago — la RPC calcula y graba el
     // suyo propio a partir de sus propias líneas (fuente de verdad única).
     const total = roundMoney(expectedTotal);
@@ -547,12 +581,11 @@ export async function POST(req: Request) {
     }
 
     // Ventas reencoladas desde lib/offlineQueue.ts: el precio pudo cambiar
-    // (oferta vencida, etc.) entre que se cobró en el local y este resync.
-    // Se tolera un faltante hasta el tope — nunca en una confirmación en vivo.
-    const offlineResync = body.offline_resync === true;
-
+    // entre que se cobró en el local y este resync. Se acepta el faltante (la
+    // venta ya se cobró) y queda marcada para conciliar — nunca en vivo.
     const paymentResult = validateAndNormalizePayment(body.payment, total, {
       allowShortfall: offlineResync,
+      unlimitedShortfall: offlineResync,
     });
     if (!paymentResult.ok) {
       return NextResponse.json({ error: paymentResult.message }, { status: 400 });
@@ -575,32 +608,37 @@ export async function POST(req: Request) {
         }
       : payment;
 
-    // RPC: confirm_sale_with_stock mete register_id dentro de payment para confirm_sale
-    const { data, error } = await supabaseAdmin.rpc("confirm_sale_with_stock", {
+    if (offlineResync && payment?.shortfall && !reviewReasons.includes("pago_incompleto")) {
+      reviewReasons.push("pago_incompleto");
+    }
+    const clientTotal = Number(body.total);
+
+    // Fase 4: venta, ítems, pago, movimientos de stock, hora offline y marca
+    // de conciliación en UNA transacción (pos_confirm_sale). La misma clave de
+    // idempotencia nunca crea dos ventas, aunque lleguen a la vez.
+    const { data, error } = await supabaseAdmin.rpc("pos_confirm_sale", {
       p_store_id: storeId,
+      p_register_id: register_id,
       p_items: finalItems,
       p_total: total,
       p_payment: paymentWithKey,
-      p_register_id: register_id,
+      p_idempotency_key: idempotencyKey,
+      p_offline: offlineResync,
+      p_declared_sold_at: declaredSoldAt,
+      p_client_total: offlineResync && Number.isFinite(clientTotal) ? roundMoney(clientTotal) : null,
+      p_review_reasons: reviewReasons.length ? reviewReasons : null,
     });
 
     if (error) {
-      console.error("Error en confirm_sale_with_stock:", error);
+      console.error("Error en pos_confirm_sale:", error);
       const kind = classifyDbError(error);
 
       if (kind === "duplicate_sale" && idempotencyKey) {
-        // La misma venta llegó dos veces a la vez (p. ej. la caja cortó por
-        // timeout y el sync la reenvió) y la otra ganó: la RPC chocó contra
-        // el índice único y se revirtió entera (no descontó stock). Para el
-        // cliente es un éxito: devolver la venta que ya quedó registrada.
         const existingSaleId = await findExistingSale(idempotencyKey);
         if (existingSaleId) {
-          return NextResponse.json({ ok: true, saleId: existingSaleId });
+          return NextResponse.json({ ok: true, saleId: existingSaleId, duplicate: true });
         }
       } else if (kind === "permanent") {
-        // Dato inválido / validación de la RPC: reintentar la misma venta no
-        // lo arregla. 422 → la caja lo muestra al cajero sin vaciar el
-        // carrito; el sync lo manda a "Ventas con error" tras 3 intentos.
         return NextResponse.json(
           {
             error:
@@ -611,33 +649,23 @@ export async function POST(req: Request) {
           { status: 422 }
         );
       }
-
-      // Pasajero (o duplicado que no se pudo releer): 500 → el cliente reintenta.
       return NextResponse.json({ error: "Error al registrar la venta" }, { status: 500 });
     }
 
-    const saleId = data as string | null;
-
-    // seguridad extra: si por algún motivo no se guardó register_id en sales, lo aseguramos
-    if (saleId && register_id) {
-      await supabaseAdmin.from("sales").update({ register_id }).eq("id", saleId);
+    const row = (Array.isArray(data) ? data[0] : data) as
+      | { sale_id: string; duplicate: boolean; total: number | string; offline_review: string | null; review_reasons: string[] | null }
+      | undefined;
+    if (!row?.sale_id) {
+      return NextResponse.json({ error: "Error al registrar la venta" }, { status: 500 });
     }
 
-    // Fase 2.2b: venta offline sincronizada → se guarda la hora real de cobro
-    // para asignarla al turno de caja correcto. La base la acota (no más de 7
-    // días antes de sincronizar ni en el futuro); fuera de rango se ignora y la
-    // venta queda con la hora de sincronización. No afecta la venta ya guardada.
-    const offlineSoldAt = offlineResync ? parseOfflineSoldAt((body as { offline_sold_at?: unknown }).offline_sold_at) : null;
-    if (saleId && offlineSoldAt) {
-      const { error: soldAtError } = await supabaseAdmin
-        .from("sales")
-        .update({ offline_sold_at: offlineSoldAt })
-        .eq("id", saleId)
-        .is("offline_sold_at", null);
-      if (soldAtError) console.warn("offline_sold_at ignorado:", soldAtError.message);
-    }
-
-    return NextResponse.json({ ok: true, saleId });
+    return NextResponse.json({
+      ok: true,
+      saleId: row.sale_id,
+      duplicate: row.duplicate === true,
+      offline_review: row.offline_review,
+      review_reasons: row.review_reasons ?? [],
+    });
   } catch (e: any) {
     console.error("Error inesperado en /api/pos/confirm:", e);
     return NextResponse.json({ error: "Error inesperado al registrar la venta" }, { status: 500 });
