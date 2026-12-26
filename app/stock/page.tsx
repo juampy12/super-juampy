@@ -317,7 +317,7 @@ export default function StockPage() {
     setAuthOpen(true);
   }
 
-  async function saveAll(supervisor?: { code: string; pin: string }) {
+  async function saveAll(supervisor?: { code: string; pin: string }, mode: "estricto" | "conservar_ventas" | "conteo_exacto" = "estricto") {
     if (!storeId) return;
     if (changesCount === 0) {
       alert("No hay cambios para guardar.");
@@ -335,10 +335,12 @@ export default function StockPage() {
       return;
     }
 
-    const ok = window.confirm(
-      `Sucursal: ${storeNameSnap}\n\nVas a guardar ${changesCount} cambio(s) de stock.\n\n↑ ${changesSummary.up}  ↓ ${changesSummary.down}\n\n¿Confirmás?`
-    );
-    if (!ok) return;
+    if (mode === "estricto") {
+      const ok = window.confirm(
+        `Sucursal: ${storeNameSnap}\n\nVas a guardar ${changesCount} cambio(s) de stock.\n\n↑ ${changesSummary.up}  ↓ ${changesSummary.down}\n\n¿Confirmás?`
+      );
+      if (!ok) return;
+    }
 
     setSaving(true);
     try {
@@ -348,18 +350,44 @@ export default function StockPage() {
         body: JSON.stringify({
           store_id: storeIdSnap,
           reason: "Ajuste manual (Inventario)",
-          changes: changes.map((c) => ({ product_id: c.id, stock: c.next })),
+          // Fase 4.1: "expected" = stock que mostraba la pantalla cuando se contó.
+          changes: changes.map((c) => ({ product_id: c.id, stock: c.next, expected: c.current })),
+          mode,
           ...(supervisor ? { supervisor_code: supervisor.code, supervisor_pin: supervisor.pin } : {}),
         }),
       });
 
-      const json = await res.json().catch(() => ({}));
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean; error?: string; conflict?: boolean;
+        conflicts?: Array<{ product_id: string; seen: number; current: number; counted: number; moved: number }>;
+        results?: Array<{ product_id: string; stored: number }>;
+      };
+      if (res.status === 409 && json?.conflict) {
+        // Fase 4.1: otra caja vendió (o alguien ajustó) mientras se contaba.
+        // No se guardó nada; el supervisor elige cómo aplicar el conteo.
+        const list = json.conflicts ?? [];
+        const lines = list.slice(0, 8).map((k) => {
+          const name = changes.find((c) => c.id === k.product_id)?.name ?? k.product_id.slice(0, 8);
+          return `• ${name}: veías ${k.seen}, ahora hay ${k.current} (${k.moved > 0 ? "+" : ""}${k.moved}); contaste ${k.counted} → quedaría ${Math.max(0, k.counted + k.moved)}`;
+        });
+        setSaving(false);
+        const keep = window.confirm(
+          `El stock cambió mientras contabas (se vendió o se ajustó):\n\n${lines.join("\n")}${list.length > 8 ? "\n…" : ""}\n\n` +
+            "ACEPTAR = aplicar el conteo descontando lo que se movió después de contar (recomendado si contaste antes de esas ventas).\n" +
+            "CANCELAR = ver otras opciones.",
+        );
+        if (keep) return await saveAll(supervisor, "conservar_ventas");
+        const exact = window.confirm("¿Aplicar el número contado tal cual? (solo si contaste DESPUÉS de esas ventas)\n\nCANCELAR = no guardar nada y revisar.");
+        if (exact) return await saveAll(supervisor, "conteo_exacto");
+        return;
+      }
       if (!res.ok || !json?.ok) {
         throw new Error(json?.error ?? `${res.status} ${res.statusText}`);
       }
 
       // ✅ UI inmediata
-      const nextById = new Map(changes.map((c) => [c.id, c.next]));
+      const stored = new Map((json?.results ?? []).map((r) => [r.product_id, Number(r.stored)]));
+      const nextById = new Map(changes.map((c) => [c.id, stored.get(c.id) ?? c.next]));
       setRows((prev) =>
         prev.map((r) => (nextById.has(r.id) ? { ...r, stock: nextById.get(r.id)! } : r))
       );

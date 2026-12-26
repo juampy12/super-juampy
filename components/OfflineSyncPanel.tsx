@@ -12,6 +12,8 @@ const REASON: Record<string, string> = {
   dia_cerrado: "día ya cerrado",
   hora_fuera_de_rango: "hora no creíble",
   precio_distinto: "precio cambió",
+  precio_no_verificado: "precio no verificado",
+  sin_hora_de_cobro: "llegó sin la hora de cobro (versión anterior de la app)",
   total_distinto: "total distinto",
   pago_incompleto: "pago menor al total",
   producto_inactivo: "producto desactivado",

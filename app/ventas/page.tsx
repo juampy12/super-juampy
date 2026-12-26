@@ -2803,11 +2803,15 @@ onKeyDown={(e) => {
               </div>
             )}
 
-            {items.length > 0 && (
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Fase 4.1: el botón se monta siempre (aunque el carrito esté vacío)
+                para que al recargar resuelva una venta que quedó «Confirmando…». */}
+            {(
+              <div className={items.length > 0 ? "mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" : ""}>
+                {items.length > 0 && (
                 <div className="text-xs text-gray-500">
                   Enter confirma (si no estás escribiendo) · Ctrl+Enter confirma siempre
                 </div>
+                )}
 
                 <ConfirmSaleButton
                   items={items.map(cartItemForConfirm)}
