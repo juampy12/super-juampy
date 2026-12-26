@@ -1,16 +1,19 @@
 "use client";
+import { formatARS } from "@/lib/format";
+import { useStores } from "@/app/_components/useStores";
 
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import { DayPicker } from "react-day-picker";
+import { es } from "date-fns/locale/es";
 import type { DateRange as RDPDateRange } from "react-day-picker";
 import "react-day-picker/dist/style.css";
 
 const ReportsCharts = dynamic(() => import("./ReportsCharts"), {
   ssr: false,
   loading: () => (
-    <div className="py-10 text-center text-sm text-neutral-500">Cargando gráficos…</div>
+    <div className="py-10 text-center text-sm text-[#5B6470]">Cargando gráficos…</div>
   ),
 });
 
@@ -40,9 +43,6 @@ function fmtDateShort(ymd: string): string {
 
 type ByDay = Record<string, Record<string, number>>;
 
-const MOCK_STORES: Store[] = [
-  ...require("@/lib/stores").STORES.map((s: any) => ({ id: s.id, name: s.short })),
-];
 
 export default function ReportsPage() {
   const [kpis, setKpis] = useState({ totalAmount: 0, tickets: 0, avgTicket: 0 });
@@ -55,7 +55,8 @@ export default function ReportsPage() {
     to: new Date(today.getFullYear(), today.getMonth() + 1, 0),
   });
 
-  const [stores] = useState<Store[]>(MOCK_STORES);
+  const { stores: storeList } = useStores();
+  const stores: Store[] = useMemo(() => storeList.map((s) => ({ id: s.id, name: s.short })), [storeList]);
   const [rowsAll, setRowsAll] = useState<Row[]>([]);
   const [selectedStore, setSelectedStore] = useState<string | null>(null);
 
@@ -95,6 +96,20 @@ export default function ReportsPage() {
       setLoadingKpis(false);
     }
   }
+
+  // Fase 5: ventas sin conexión pendientes de asignación. Los reportes
+  // cuentan solo ventas confirmadas, así que estas quedan afuera hasta que se
+  // concilien; acá solo se muestran aparte (no cambia ningún cálculo).
+  const [pendingAssign, setPendingAssign] = useState<{ count: number; total: number } | null>(null);
+  useEffect(() => {
+    fetch("/api/sales/offline-review?status=pendiente", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { sales?: { pending_assignment?: boolean; total: number; voided?: boolean }[] } | null) => {
+        const rows = (d?.sales ?? []).filter((x) => x.pending_assignment && !x.voided);
+        setPendingAssign({ count: rows.length, total: rows.reduce((acc, x) => acc + Number(x.total || 0), 0) });
+      })
+      .catch(() => setPendingAssign(null));
+  }, []);
 
   useEffect(() => {
     loadSummary();
@@ -150,7 +165,7 @@ export default function ReportsPage() {
   const days = Object.keys(byDay).sort();
 
   const tooltipMoney = (v: number | string) =>
-    `$${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    formatARS(Number(v), { decimals: 0 });
 
   const hasData = lineChartData.length > 0;
   const hasBarData = barChartData.some((b) => b.total > 0);
@@ -159,14 +174,14 @@ export default function ReportsPage() {
     <div className="space-y-4 overflow-x-hidden p-3 sm:space-y-6 sm:p-4">
       <div className="space-y-3">
         <h1 className="text-2xl font-semibold sm:text-3xl">Reportes</h1>
-        <p className="max-w-2xl text-sm text-neutral-600">
+        <p className="max-w-2xl text-sm text-[#5B6470]">
           Consulta ingresos por sucursal y rango de fechas. Los KPIs y los gráficos se actualizan automáticamente según tu selección.
         </p>
       </div>
 
       {/* ─── Calendario + KPIs ──────────────────────────────────────────────── */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(380px,1fr)_minmax(480px,1fr)]">
-        <div className="rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">
+        <div className="rounded-lg border border-[#DADDE2] bg-white p-4">
           <h2 className="font-medium mb-2">Rango</h2>
           <div className="overflow-x-auto">
             <DayPicker
@@ -174,24 +189,25 @@ export default function ReportsPage() {
               selected={range?.from ? range : undefined}
               onSelect={setRange}
               captionLayout="dropdown"
+              locale={es}
               fromYear={today.getFullYear() - 1}
               toYear={today.getFullYear()}
             />
           </div>
         </div>
 
-        <div className="rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">
+        <div className="rounded-lg border border-[#DADDE2] bg-white p-4">
           <div className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="font-medium">KPIs</h2>
-              <div className="text-sm text-neutral-500">Sucursal</div>
+              <div className="text-sm text-[#5B6470]">Sucursal</div>
             </div>
-            <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-3">
-              <label className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-neutral-500">
+            <div className="rounded-lg border border-[#DADDE2] bg-[#F7F8FA] p-3">
+              <label className="mb-1 block text-sm font-medium text-[#5B6470]">
                 Sucursal
               </label>
               <select
-                className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+                className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
                 value={selectedStore ?? ""}
                 onChange={(e) => setSelectedStore(e.target.value === "" ? null : e.target.value)}
               >
@@ -204,33 +220,41 @@ export default function ReportsPage() {
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-              <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Ingresos</div>
-              <div className="mt-2 text-2xl font-semibold text-black">
+            <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+              <div className="text-sm text-[#5B6470]">Ingresos</div>
+              <div className="mt-1 precio text-[30px] leading-tight whitespace-nowrap">
                 {loadingKpis
                   ? <div className="h-7 w-3/4 animate-pulse rounded-lg bg-neutral-200" />
-                  : `$${kpis.totalAmount.toLocaleString("es-AR")}`}
+                  : formatARS(kpis.totalAmount)}
               </div>
             </div>
-            <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-              <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Tickets</div>
-              <div className="mt-2 text-2xl font-semibold text-black">
+            <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+              <div className="text-sm text-[#5B6470]">Tickets</div>
+              <div className="mt-1 precio text-[30px] leading-tight whitespace-nowrap">
                 {loadingKpis
                   ? <div className="h-7 w-1/2 animate-pulse rounded-lg bg-neutral-200" />
                   : kpis.tickets}
               </div>
             </div>
-            <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-              <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Ticket Prom.</div>
-              <div className="mt-2 text-2xl font-semibold text-black">
+            <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+              <div className="text-sm text-[#5B6470]">Ticket promedio</div>
+              <div className="mt-1 precio text-[30px] leading-tight whitespace-nowrap">
                 {loadingKpis
                   ? <div className="h-7 w-3/4 animate-pulse rounded-lg bg-neutral-200" />
-                  : `$${kpis.avgTicket.toLocaleString("es-AR")}`}
+                  : formatARS(kpis.avgTicket)}
               </div>
             </div>
           </div>
         </div>
       </section>
+
+      {pendingAssign && pendingAssign.count > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#D5CBF0] bg-[#EFEAFA] px-4 py-3 text-sm text-[#3E2A75]" data-testid="reports-pending-assignment">
+          <b>{pendingAssign.count} venta{pendingAssign.count !== 1 ? "s" : ""} sin conexión pendiente{pendingAssign.count !== 1 ? "s" : ""} de asignación</b>
+          <span>por {formatARS(pendingAssign.total)}: no están incluidas en estos totales hasta conciliarlas.</span>
+          <a href="/reports/auditoria" className="ml-auto font-semibold text-[#1A5FA8] underline">Revisar en Auditoría</a>
+        </div>
+      )}
 
       {/* ─── Gráficos: recharts cargado lazily para no bloquear el bundle ─────── */}
       <ReportsCharts
@@ -244,11 +268,11 @@ export default function ReportsPage() {
       />
 
       {/* ─── Tabla por día y sucursal ────────────────────────────────────────── */}
-      <section className="rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-[#DADDE2] bg-white p-4">
         <h2 className="font-medium mb-3">Ingresos por día y sucursal</h2>
         <table className="hidden min-w-[600px] w-full text-sm divide-y divide-neutral-200 md:table">
           <thead>
-            <tr className="bg-gray-50 text-left text-xs uppercase tracking-[0.12em] text-neutral-600">
+            <tr className="bg-[#F7F8FA] text-left text-xs text-[#5B6470]">
               <th className="py-3 pr-4">Día</th>
               <th className="py-3 pr-4">Sucursal</th>
               <th className="py-3 pr-4">Ingresos</th>
@@ -262,10 +286,7 @@ export default function ReportsPage() {
                   <td className="py-2 pr-4">{i === 0 ? d : ""}</td>
                   <td className="py-2 pr-4">{sn}</td>
                   <td className="py-2 pr-4">
-                    ${Number(byDay[d][sn] ?? 0).toLocaleString("es-AR", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    {formatARS(Number(byDay[d][sn] ?? 0))}
                   </td>
                 </tr>
               ));
@@ -273,9 +294,9 @@ export default function ReportsPage() {
             {!days.length && (
               <tr>
                 <td colSpan={3} className="py-10">
-                  <div className="mx-auto max-w-xl rounded-3xl border border-dashed border-neutral-200 bg-neutral-50 px-6 py-6 text-center text-sm text-neutral-600">
+                  <div className="mx-auto max-w-xl rounded-lg border border-dashed border-[#DADDE2] bg-[#F7F8FA] px-6 py-6 text-center text-sm text-[#5B6470]">
                     <div className="mb-2 text-lg font-semibold text-black">Sin datos en el rango seleccionado</div>
-                    <div className="text-xs text-neutral-500">
+                    <div className="text-xs text-[#5B6470]">
                       Cambiá el rango de fechas o la sucursal para ver resultados.
                     </div>
                   </div>
@@ -288,26 +309,23 @@ export default function ReportsPage() {
           {days.length ? (
             days.map((d) =>
               Object.keys(byDay[d]).sort().map((sn) => (
-                <div key={`${d}-${sn}`} className="rounded-2xl border bg-neutral-50 p-3 text-sm">
+                <div key={`${d}-${sn}`} className="rounded-lg border bg-[#F7F8FA] p-3 text-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="font-semibold">{sn}</div>
-                      <div className="text-xs text-neutral-500">{d}</div>
+                      <div className="text-xs text-[#5B6470]">{d}</div>
                     </div>
                     <div className="font-semibold">
-                      ${Number(byDay[d][sn] ?? 0).toLocaleString("es-AR", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                      {formatARS(Number(byDay[d][sn] ?? 0))}
                     </div>
                   </div>
                 </div>
               ))
             )
           ) : (
-            <div className="rounded-3xl border border-dashed border-neutral-200 bg-neutral-50 px-4 py-6 text-center text-sm text-neutral-600">
+            <div className="rounded-lg border border-dashed border-[#DADDE2] bg-[#F7F8FA] px-4 py-6 text-center text-sm text-[#5B6470]">
               <div className="mb-2 text-base font-semibold text-black">Sin datos en el rango seleccionado</div>
-              <div className="text-xs text-neutral-500">Cambiá el rango de fechas o la sucursal para ver resultados.</div>
+              <div className="text-xs text-[#5B6470]">Cambiá el rango de fechas o la sucursal para ver resultados.</div>
             </div>
           )}
         </div>

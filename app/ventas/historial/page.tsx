@@ -1,11 +1,11 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getPosEmployee } from "@/lib/posSession";
-import { STORES as ALL_STORES } from "@/lib/stores";
+import { useStores } from "@/app/_components/useStores";
 import toast from "react-hot-toast";
 
-const STORES = ALL_STORES.map((s) => ({ id: s.id, name: s.short }));
 
 const METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
@@ -48,7 +48,7 @@ type SaleItem = {
 type Register = { id: string; name: string };
 
 function formatMoney(n: number) {
-  return `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatARS(n);
 }
 
 function formatDateTime(iso: string) {
@@ -82,6 +82,8 @@ type VoidModalProps = {
 };
 
 function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
+  const { stores: storeList } = useStores();
+  const STORES = storeList.map((s) => ({ id: s.id, name: s.short }));
   const [supervisorCode, setSupervisorCode] = useState("900");
   const [pin, setPin] = useState("");
   const [reason, setReason] = useState("");
@@ -130,23 +132,23 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-6">
         <h2 className="text-lg font-semibold mb-1">Anular venta</h2>
-        <p className="text-sm text-neutral-500 mb-4">
+        <p className="text-sm text-[#5B6470] mb-4">
           Esta acción devuelve el stock y marca la venta como anulada. No se puede deshacer.
         </p>
 
-        <div className="rounded-xl border bg-neutral-50 p-3 mb-4 text-sm space-y-1">
-          <div className="text-neutral-500 text-xs">Venta a anular</div>
+        <div className="rounded-md border bg-[#F7F8FA] p-3 mb-4 text-sm space-y-1">
+          <div className="text-[#5B6470] text-xs">Venta a anular</div>
           <div className="font-medium">{formatDateTime(sale.created_at)}</div>
-          <div className="text-neutral-600">
+          <div className="text-[#5B6470]">
             {STORES.find((s) => s.id === sale.store_id)?.name ?? "—"} &middot; {formatMoney(sale.total)}
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="text-sm font-medium text-neutral-700 block mb-1">
+            <label className="text-sm font-medium text-[#3B424B] block mb-1">
               Código supervisor
             </label>
             <input
@@ -163,7 +165,7 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
           </div>
 
           <div>
-            <label className="text-sm font-medium text-neutral-700 block mb-1">
+            <label className="text-sm font-medium text-[#3B424B] block mb-1">
               PIN supervisor
             </label>
             <input
@@ -172,7 +174,7 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
               inputMode="numeric"
               value={pin}
               onChange={(e) => { setPin(e.target.value); setError(null); }}
-              className="w-full rounded-lg border px-3 py-2 text-lg tracking-widest text-center"
+              className="w-full rounded-lg border px-3 py-2 text-lg text-center"
               placeholder="••••"
               disabled={loading}
               maxLength={10}
@@ -181,7 +183,7 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
           </div>
 
           <div>
-            <label className="text-sm font-medium text-neutral-700 block mb-1">
+            <label className="text-sm font-medium text-[#3B424B] block mb-1">
               Motivo
             </label>
             <textarea
@@ -196,7 +198,7 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+            <p className="text-sm text-[#9F1239] bg-[#FCE8EE] rounded-lg px-3 py-2">{error}</p>
           )}
 
           <div className="flex gap-2 pt-1">
@@ -204,14 +206,14 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="flex-1 rounded-lg border px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50"
+              className="flex-1 rounded-lg border px-4 py-2 text-sm font-medium hover:bg-[#F7F8FA] disabled:opacity-50"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading || !supervisorCode.trim() || !pin.trim() || !reason.trim()}
-              className="flex-1 rounded-lg bg-red-600 text-white px-4 py-2 text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+              className="flex-1 rounded-lg bg-[#9F1239] text-white px-4 py-2 text-sm font-medium hover:bg-[#7F0E2E] disabled:opacity-50"
             >
               {loading ? "Anulando…" : "Confirmar anulación"}
             </button>
@@ -225,6 +227,8 @@ function VoidModal({ sale, onClose, onVoided }: VoidModalProps) {
 // ── Página principal ──────────────────────────────────────────────────────────
 
 export default function SalesHistorialPage() {
+  const { stores: storeList } = useStores();
+  const STORES = storeList.map((s) => ({ id: s.id, name: s.short }));
   const [ready, setReady] = useState(false);
   const [isSupervisor, setIsSupervisor] = useState(false);
 
@@ -365,7 +369,7 @@ export default function SalesHistorialPage() {
   if (!isSupervisor) {
     return (
       <div className="p-4">
-        <div className="rounded-xl border p-6 text-center text-sm text-neutral-500">
+        <div className="rounded-md border p-6 text-center text-sm text-[#5B6470]">
           Esta página es solo para supervisores.
         </div>
       </div>
@@ -385,7 +389,7 @@ export default function SalesHistorialPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Historial de ventas</h1>
-          <p className="text-sm text-neutral-500">Todas las ventas confirmadas y anuladas, ticket a ticket.</p>
+          <p className="text-sm text-[#5B6470]">Todas las ventas confirmadas y anuladas, ticket a ticket.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button
@@ -399,9 +403,9 @@ export default function SalesHistorialPage() {
       </div>
 
       {/* Filtros */}
-      <section className="rounded-xl border p-4 bg-white grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="rounded-md border p-4 bg-white grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex min-w-0 flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Sucursal</label>
+          <label className="text-[#5B6470] mb-1">Sucursal</label>
           <select
             className="w-full rounded border px-3 py-3 text-sm sm:py-2"
             value={filterStore}
@@ -414,7 +418,7 @@ export default function SalesHistorialPage() {
           </select>
         </div>
         <div className="flex min-w-0 flex-col text-sm">
-          <label className="text-neutral-500 mb-1">Caja</label>
+          <label className="text-[#5B6470] mb-1">Caja</label>
           <select
             className="w-full rounded border px-3 py-3 text-sm sm:py-2"
             value={filterRegister}
@@ -428,7 +432,7 @@ export default function SalesHistorialPage() {
           </select>
         </div>
         <div className="min-w-0 text-sm">
-          <label className="block text-neutral-500 mb-1">Desde</label>
+          <label className="block text-[#5B6470] mb-1">Desde</label>
           <input
             type="date"
             className="block w-full min-w-0 rounded border px-3 py-3 text-sm sm:py-2"
@@ -437,7 +441,7 @@ export default function SalesHistorialPage() {
           />
         </div>
         <div className="min-w-0 text-sm">
-          <label className="block text-neutral-500 mb-1">Hasta</label>
+          <label className="block text-[#5B6470] mb-1">Hasta</label>
           <input
             type="date"
             className="block w-full min-w-0 rounded border px-3 py-3 text-sm sm:py-2"
@@ -447,7 +451,7 @@ export default function SalesHistorialPage() {
         </div>
       </section>
 
-	      <section className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+	      <section className="rounded-md border border-[#B9CFE8] bg-[#E8F0FA] px-4 py-3 text-sm text-blue-900">
 	        Mostrando <span className="font-semibold">{scopeLabel}</span>.
 	        {!filterStore && !filterRegister && (
 	          <span> Si querés revisar una caja puntual, elegí sucursal y caja en los filtros.</span>
@@ -455,30 +459,30 @@ export default function SalesHistorialPage() {
 	      </section>
 
       {/* Resumen — solo confirmadas */}
-      <section className="rounded-xl border p-4 bg-white grid gap-3 md:grid-cols-3">
+      <section className="rounded-md border p-4 bg-white grid gap-3 md:grid-cols-3">
         <div>
-          <div className="text-xs text-neutral-500">Tickets confirmados</div>
+          <div className="text-xs text-[#5B6470]">Tickets confirmados</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-12 animate-pulse rounded bg-neutral-200" /> : summary.count}
           </div>
         </div>
         <div>
-          <div className="text-xs text-neutral-500">Total confirmado</div>
+          <div className="text-xs text-[#5B6470]">Total confirmado</div>
           <div className="text-xl font-semibold">
             {loading ? <div className="h-6 w-28 animate-pulse rounded bg-neutral-200" /> : formatMoney(summary.total)}
           </div>
         </div>
         {summary.anuladas > 0 && (
           <div>
-            <div className="text-xs text-neutral-500">Anuladas</div>
-            <div className="text-xl font-semibold text-red-600">{summary.anuladas}</div>
+            <div className="text-xs text-[#5B6470]">Anuladas</div>
+            <div className="text-xl font-semibold text-[#9F1239]">{summary.anuladas}</div>
           </div>
         )}
       </section>
 
       {/* Tabla */}
-      <section className="rounded-xl border p-4">
-        {error && <p className="mb-3 text-sm text-red-600">Error: {error}</p>}
+      <section className="rounded-md border p-4">
+        {error && <p className="mb-3 text-sm text-[#9F1239]">Error: {error}</p>}
         {loading ? (
           <div className="space-y-2 animate-pulse">
             {Array.from({ length: 7 }).map((_, i) => (
@@ -494,7 +498,7 @@ export default function SalesHistorialPage() {
             ))}
           </div>
         ) : sales.length === 0 ? (
-          <p className="text-sm text-neutral-500">No hay ventas con esos filtros.</p>
+          <p className="text-sm text-[#5B6470]">No hay ventas con esos filtros.</p>
         ) : (
           <>
             <div className="space-y-3 md:hidden">
@@ -503,28 +507,28 @@ export default function SalesHistorialPage() {
                 const isExpanded = expandedId === s.id;
                 const items = itemsCache[s.id];
                 return (
-                  <article key={s.id} className={`rounded-2xl border bg-white p-3 shadow-sm ${isVoided ? "bg-red-50/40 text-neutral-500" : ""}`}>
+                  <article key={s.id} className={`rounded-lg border bg-white p-3 ${isVoided ? "bg-red-50/40 text-[#5B6470]" : ""}`}>
                     <button type="button" className="w-full text-left" onClick={() => toggleExpand(s.id)}>
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="text-xs text-neutral-500">{formatDateTime(s.created_at)}</div>
+                          <div className="text-xs text-[#5B6470]">{formatDateTime(s.created_at)}</div>
                           <div className="mt-1 font-semibold">{storeName(s.store_id)} · {registerName(s.register_id)}</div>
-                          <div className="mt-1 text-xs text-neutral-500">{METHOD_LABELS[s.method] ?? s.method}</div>
+                          <div className="mt-1 text-xs text-[#5B6470]">{METHOD_LABELS[s.method] ?? s.method}</div>
                         </div>
                         <div className="text-right">
-                          <div className={`font-semibold ${isVoided ? "line-through text-neutral-400" : ""}`}>{formatMoney(s.total)}</div>
-                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${isVoided ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"}`}>
+                          <div className={`font-semibold ${isVoided ? "line-through text-[#68707C]" : ""}`}>{formatMoney(s.total)}</div>
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${isVoided ? "bg-[#FCE8EE] text-[#9F1239]" : "bg-[#E6F4EA] text-[#1E7D3A]"}`}>
                             {isVoided ? "ANULADA" : "OK"}
                           </span>
                         </div>
                       </div>
-                      <div className="mt-2 text-xs text-neutral-500">{isExpanded ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
+                      <div className="mt-2 text-xs text-[#5B6470]">{isExpanded ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
                     </button>
 
                     {isExpanded && (
-                      <div className={`mt-3 rounded-xl p-3 text-xs ${isVoided ? "bg-red-50" : "bg-blue-50"}`}>
+                      <div className={`mt-3 rounded-md p-3 text-xs ${isVoided ? "bg-[#FCE8EE]" : "bg-[#E8F0FA]"}`}>
                         {isVoided && s.voided_at && (
-                          <div className="mb-3 space-y-1 text-red-700">
+                          <div className="mb-3 space-y-1 text-[#9F1239]">
                             <p className="font-medium">Anulada el {formatDateTime(s.voided_at)}</p>
                             <p>Ejecutó: {s.voided_by ? s.voided_by.slice(0, 8) : "—"}{s.voided_from_register_id ? ` desde ${registerMap[s.voided_from_register_id] ?? "otra caja"}` : ""}</p>
                             <p>Autorizó supervisor: {s.void_authorized_name ?? s.void_authorized_code ?? s.void_authorized_by?.slice(0, 8) ?? "—"}</p>
@@ -532,9 +536,9 @@ export default function SalesHistorialPage() {
                           </div>
                         )}
                         {itemsLoading === s.id ? (
-                          <span className="text-neutral-400">Cargando productos…</span>
+                          <span className="text-[#68707C]">Cargando productos…</span>
                         ) : !items || items.length === 0 ? (
-                          <span className="text-neutral-400">Sin detalle de productos.</span>
+                          <span className="text-[#68707C]">Sin detalle de productos.</span>
                         ) : (
                           <div className="space-y-2">
                             {items.map((item, idx) => (
@@ -556,10 +560,10 @@ export default function SalesHistorialPage() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="mt-1 flex justify-between gap-2 text-neutral-600">
+                                <div className="mt-1 flex justify-between gap-2 text-[#5B6470]">
                                   <span>Cant. {item.quantity}</span>
                                   <span>{formatMoney(item.unit_price)} c/u</span>
-                                  <span className="font-semibold text-neutral-900">{formatMoney(item.quantity * item.unit_price)}</span>
+                                  <span className="font-semibold text-[#1F2328]">{formatMoney(item.quantity * item.unit_price)}</span>
                                 </div>
                               </div>
                             ))}
@@ -569,7 +573,7 @@ export default function SalesHistorialPage() {
                     )}
 
                     {!isVoided && (
-                      <button type="button" onClick={() => setVoidTarget(s)} className="mt-3 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                      <button type="button" onClick={() => setVoidTarget(s)} className="mt-3 w-full rounded-md border border-[#F3B8C9] bg-[#FCE8EE] px-3 py-2 text-sm font-medium text-[#9F1239]">
                         Anular
                       </button>
                     )}
@@ -581,7 +585,7 @@ export default function SalesHistorialPage() {
             <div className="hidden overflow-x-auto pb-2 md:block">
               <table className="w-full min-w-[980px] text-xs">
               <thead>
-                <tr className="border-b bg-neutral-50">
+                <tr className="border-b bg-[#F7F8FA]">
                   <th className="text-left py-2 px-2 w-4"></th>
                   <th className="text-left py-2 px-2">Fecha y hora</th>
                   <th className="text-left py-2 px-2">Sucursal</th>
@@ -600,10 +604,10 @@ export default function SalesHistorialPage() {
                   return (
 	                    <React.Fragment key={s.id}>
 	                      <tr
-	                        className={`border-b last:border-0 cursor-pointer hover:bg-neutral-50 ${isVoided ? "bg-red-50/40 text-neutral-500" : ""}`}
+	                        className={`border-b last:border-0 cursor-pointer hover:bg-[#F7F8FA] ${isVoided ? "bg-red-50/40 text-[#5B6470]" : ""}`}
 	                        onClick={() => toggleExpand(s.id)}
 	                      >
-                        <td className="py-1 px-2 text-neutral-400">
+                        <td className="py-1 px-2 text-[#68707C]">
                           {isExpanded ? "▼" : "▶"}
                         </td>
 	                        <td className="py-2 px-2">
@@ -615,7 +619,7 @@ export default function SalesHistorialPage() {
 	                        <td className="py-2 px-2">
 	                          {registerName(s.register_id)}
 	                        </td>
-	                        <td className={`py-2 px-2 text-right font-medium ${isVoided ? "line-through text-neutral-400" : ""}`}>
+	                        <td className={`py-2 px-2 text-right font-medium ${isVoided ? "line-through text-[#68707C]" : ""}`}>
 	                          {formatMoney(s.total)}
 	                        </td>
 	                        <td className="py-2 px-2">
@@ -623,11 +627,11 @@ export default function SalesHistorialPage() {
 	                        </td>
 	                        <td className="py-2 px-2">
                           {isVoided ? (
-                            <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                            <span className="inline-flex items-center rounded-full bg-[#FCE8EE] px-2 py-0.5 text-[10px] font-semibold text-[#9F1239]">
                               ANULADA
                             </span>
                           ) : (
-                            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <span className="inline-flex items-center rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-semibold text-[#1E7D3A]">
                               OK
                             </span>
                           )}
@@ -637,7 +641,7 @@ export default function SalesHistorialPage() {
                             <button
                               type="button"
                               onClick={() => setVoidTarget(s)}
-	                              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+	                              className="rounded-md border border-[#F3B8C9] bg-[#FCE8EE] px-3 py-2 text-sm font-medium text-[#9F1239] hover:bg-[#F8D3DE]"
                             >
                               Anular
                             </button>
@@ -645,11 +649,11 @@ export default function SalesHistorialPage() {
                         </td>
                       </tr>
                       {isExpanded && (
-                        <tr className={`border-b ${isVoided ? "bg-red-50/40" : "bg-blue-50"}`}>
+                        <tr className={`border-b ${isVoided ? "bg-red-50/40" : "bg-[#E8F0FA]"}`}>
 	                          <td></td>
 	                          <td colSpan={7} className="py-3 px-4">
                             {isVoided && s.voided_at && (
-                              <div className="text-[10px] text-red-700 mb-2 space-y-0.5">
+                              <div className="text-[10px] text-[#9F1239] mb-2 space-y-0.5">
                                 <p className="font-medium">Anulada el {formatDateTime(s.voided_at)}</p>
                                 <p>
                                   Ejecutó: {s.voided_by ? s.voided_by.slice(0, 8) : "—"}
@@ -662,13 +666,13 @@ export default function SalesHistorialPage() {
                               </div>
                             )}
                             {itemsLoading === s.id ? (
-                              <span className="text-neutral-400">Cargando productos…</span>
+                              <span className="text-[#68707C]">Cargando productos…</span>
                             ) : !items || items.length === 0 ? (
-                              <span className="text-neutral-400">Sin detalle de productos.</span>
+                              <span className="text-[#68707C]">Sin detalle de productos.</span>
                             ) : (
                               <table className="min-w-[700px] text-xs">
                                 <thead>
-                                  <tr className="text-neutral-500">
+                                  <tr className="text-[#5B6470]">
                                     <th className="text-left py-1 pr-4">Producto</th>
                                     <th className="text-right py-1 pr-4">Cant.</th>
                                     <th className="text-right py-1 pr-4">Precio unit.</th>

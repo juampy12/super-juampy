@@ -1,4 +1,5 @@
 import TopProducts from "@/app/components/TopProducts";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +13,6 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-const STORE_OPTIONS = [
-  { id: "", label: "Todas las sucursales" },
-  ...require("@/lib/stores").STORES.map((s: any) => ({ id: s.id, label: s.name })),
-];
 
 function isYmd(s: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -39,6 +36,12 @@ function addDays(d: Date, days: number) {
 
 export default async function TopProductsPage({ searchParams }: PageProps) {
   const params = await searchParams;
+  // Fase 5: sucursales activas desde la base.
+  const { data: storeRows } = await supabaseAdmin.from("stores").select("id, name").eq("active", true).order("name");
+  const STORE_OPTIONS = [
+    { id: "", label: "Todas las sucursales" },
+    ...((storeRows ?? []) as { id: string; name: string }[]).map((s) => ({ id: s.id, label: s.name })),
+  ];
 
   const storeId = params.storeId ?? "";
 
@@ -67,7 +70,7 @@ export default async function TopProductsPage({ searchParams }: PageProps) {
       <div className="flex flex-col gap-3">
         <div>
           <h1 className="text-xl font-semibold">Top de productos</h1>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[#5B6470]">
             Filtrá por sucursal y rango de fechas para ver los productos más vendidos.
           </p>
         </div>
@@ -82,7 +85,7 @@ export default async function TopProductsPage({ searchParams }: PageProps) {
               id="storeId"
               name="storeId"
               defaultValue={storeId}
-              className="rounded-md border border-neutral-300 bg-white px-2 py-2 text-sm flex-1 min-w-0"
+              className="rounded-md border border-[#DADDE2] bg-white px-2 py-2 text-sm flex-1 min-w-0"
             >
               {STORE_OPTIONS.map((s) => (
                 <option key={s.id || "all"} value={s.id}>
@@ -102,7 +105,7 @@ export default async function TopProductsPage({ searchParams }: PageProps) {
               name="from"
               type="date"
               defaultValue={from}
-              className="rounded-md border border-neutral-300 bg-white px-2 py-2 text-sm"
+              className="rounded-md border border-[#DADDE2] bg-white px-2 py-2 text-sm"
             />
           </div>
 
@@ -115,11 +118,11 @@ export default async function TopProductsPage({ searchParams }: PageProps) {
               name="to"
               type="date"
               defaultValue={to}
-              className="rounded-md border border-neutral-300 bg-white px-2 py-2 text-sm"
+              className="rounded-md border border-[#DADDE2] bg-white px-2 py-2 text-sm"
             />
           </div>
 
-          <button type="submit" className="rounded-md border border-neutral-300 px-3 py-2 text-sm sm:self-auto">
+          <button type="submit" className="rounded-md border border-[#DADDE2] px-3 py-2 text-sm sm:self-auto">
             Aplicar
           </button>
         </form>

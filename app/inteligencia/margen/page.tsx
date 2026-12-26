@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -36,7 +37,7 @@ function iso(d: Date) {
 function money(n: any) {
   const v = typeof n === "number" ? n : n == null ? null : Number(n);
   if (v == null || Number.isNaN(v)) return "—";
-  return v.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+  return formatARS(v);
 }
 
 function pct(n: any) {
@@ -160,7 +161,7 @@ export default function Page() {
 
         <button
           onClick={load}
-          className="w-full rounded-lg bg-black px-3 py-3 text-white hover:bg-black/90 sm:w-auto sm:py-2"
+          className="w-full rounded-lg bg-[#1A5FA8] px-3 py-3 text-white hover:bg-black/90 sm:w-auto sm:py-2"
           disabled={loading || !dateFrom || !dateTo}
         >
           {loading ? "Cargando..." : "Actualizar"}
@@ -168,7 +169,7 @@ export default function Page() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="border rounded-xl p-3">
+        <div className="border rounded-md p-3">
           <div className="text-xs text-black/60 mb-1">Desde</div>
           <input
             type="date"
@@ -178,7 +179,7 @@ export default function Page() {
           />
         </div>
 
-        <div className="border rounded-xl p-3">
+        <div className="border rounded-md p-3">
           <div className="text-xs text-black/60 mb-1">Hasta</div>
           <input
             type="date"
@@ -188,7 +189,7 @@ export default function Page() {
           />
         </div>
 
-        <div className="border rounded-xl p-3 md:col-span-2">
+        <div className="border rounded-md p-3 md:col-span-2">
           <div className="text-xs text-black/60 mb-1">Sucursal (opcional)</div>
           <select
             value={storeId}
@@ -209,12 +210,12 @@ export default function Page() {
       </div>
 
       {err && (
-        <div className="mt-4 border border-red-200 bg-red-50 text-red-700 rounded-xl p-3">
+        <div className="mt-4 border border-[#F3B8C9] bg-[#FCE8EE] text-[#9F1239] rounded-md p-3">
           {err}
         </div>
       )}
 
-      <div className="mt-4 border rounded-xl overflow-hidden">
+      <div className="mt-4 border rounded-md overflow-hidden">
         <div className="px-3 py-2 bg-black/5 flex items-center justify-between">
           <div className="text-sm">
             Resultados: <b>{rows.length}</b>
@@ -224,14 +225,14 @@ export default function Page() {
 
         <div className="space-y-3 p-3 md:hidden">
           {rows.length === 0 && !loading ? (
-            <div className="rounded-2xl border bg-white p-4 text-sm text-black/60">No hay sugerencias en este rango. Probá ampliar fechas o sacar el filtro de sucursal.</div>
+            <div className="rounded-lg border bg-white p-4 text-sm text-black/60">No hay sugerencias en este rango. Probá ampliar fechas o sacar el filtro de sucursal.</div>
           ) : (
             rows.map((r, idx) => {
               const lvl = levelFromSuggestedPct(r.suggested_pct ?? null);
               const act = actionFromSuggestedPct(r.suggested_pct ?? null);
               const title = `${r.name ?? "—"}${r.sku ? ` (${r.sku})` : ""}`;
               return (
-                <article key={`${r.product_id ?? "x"}-${idx}`} className="rounded-2xl border bg-white p-3 shadow-sm">
+                <article key={`${r.product_id ?? "x"}-${idx}`} className="rounded-lg border bg-white p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-semibold leading-snug">{title}</div>
@@ -240,12 +241,12 @@ export default function Page() {
                     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${lvl.cls}`}>{lvl.label}</span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase text-black/50">Costo</div><div className="font-semibold">{money(r.cost_net)}</div></div>
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase text-black/50">Precio actual</div><div className="font-semibold">{money(r.current_price)}</div></div>
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase text-black/50">Margen actual</div><div className="font-semibold">{pct(r.current_markup_pct)}</div></div>
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase text-black/50">Sugerencia</div><div className="font-semibold">{act} <span className="text-black/60">({pct(r.suggested_pct)})</span></div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Costo</div><div className="font-semibold">{money(r.cost_net)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Precio actual</div><div className="font-semibold">{money(r.current_price)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Margen actual</div><div className="font-semibold">{pct(r.current_markup_pct)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Sugerencia</div><div className="font-semibold">{act} <span className="text-black/60">({pct(r.suggested_pct)})</span></div></div>
                   </div>
-                  <div className="mt-3 rounded-xl bg-blue-50 p-2 text-sm"><div className="text-[11px] uppercase text-blue-700">Precio sugerido</div><div className="font-semibold">{money(r.suggested_price)}</div></div>
+                  <div className="mt-3 rounded-md bg-[#E8F0FA] p-2 text-sm"><div className="text-[11px] text-[#1A5FA8]">Precio sugerido</div><div className="font-semibold">{money(r.suggested_price)}</div></div>
                   <div className="mt-2 text-sm text-black/70">{r.reason ?? "—"}</div>
                 </article>
               );

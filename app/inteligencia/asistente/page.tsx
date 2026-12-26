@@ -54,7 +54,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="mt-2 py-2 px-1 text-xs text-gray-400 hover:text-gray-600 transition-colors block"
+      className="mt-2 py-2 px-1 text-xs text-[#68707C] hover:text-gray-600 transition-colors block"
     >
       {copied ? "✓ Copiado" : "Copiar"}
     </button>
@@ -146,8 +146,8 @@ export default function AsistentePage() {
   return (
     <div className="mx-auto flex h-[calc(100dvh-92px)] max-w-3xl flex-col overflow-x-hidden p-3 sm:h-[calc(100dvh-120px)] sm:p-4">
       <div className="mb-4">
-        <h1 className="text-xl font-semibold">🤖 Asistente IA</h1>
-        <p className="text-sm text-gray-500">
+        <h1 className="text-xl font-semibold">Asistente</h1>
+        <p className="text-sm text-[#5B6470]">
           Preguntame sobre ventas, stock, productos y más.
         </p>
       </div>
@@ -160,15 +160,15 @@ export default function AsistentePage() {
             className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[92%] rounded-2xl px-3 py-3 text-sm whitespace-pre-wrap sm:max-w-[85%] sm:px-4 ${
+              className={`max-w-[92%] rounded-lg px-3 py-3 text-sm whitespace-pre-wrap sm:max-w-[85%] sm:px-4 ${
                 msg.role === "user"
                   ? "bg-gray-900 text-white rounded-br-sm"
-                  : "bg-white border rounded-bl-sm shadow-sm"
+                  : "bg-white border rounded-bl-sm "
               }`}
             >
               {msg.role === "assistant" && (
-                <div className="text-xs text-gray-400 mb-1 font-medium">
-                  🤖 Asistente
+                <div className="text-xs text-[#68707C] mb-1 font-medium">
+                  Asistente
                 </div>
               )}
               {msg.role === "assistant"
@@ -192,9 +192,9 @@ export default function AsistentePage() {
         ))}
         {loading && (
           <div className="flex justify-start">
-            <div className="bg-white border rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm">
+            <div className="bg-white border rounded-lg rounded-bl-sm px-4 py-3">
               {slowMsg ? (
-                <span className="text-xs text-gray-500 italic">{slowMsg}</span>
+                <span className="text-xs text-[#5B6470] italic">{slowMsg}</span>
               ) : (
                 <div className="flex gap-1 items-center">
                   <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
@@ -216,7 +216,7 @@ export default function AsistentePage() {
               key={s}
               onClick={() => sendMessage(s)}
               disabled={loading}
-              className="text-xs border rounded-full px-3 py-2 hover:bg-gray-50 text-gray-600 whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="text-xs border rounded-full px-3 py-2 hover:bg-[#F7F8FA] text-[#5B6470] whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {s}
             </button>
@@ -227,7 +227,7 @@ export default function AsistentePage() {
       {/* Input */}
       <div className="flex gap-2">
         <input
-          className="flex-1 border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
+          className="flex-1 border rounded-md px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
           placeholder="Preguntá algo sobre el negocio..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -242,7 +242,7 @@ export default function AsistentePage() {
         <button
           onClick={() => sendMessage(input)}
           disabled={loading || !input.trim()}
-          className="rounded-xl bg-gray-900 px-4 py-3 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-40 sm:px-5"
+          className="rounded-md bg-gray-900 px-4 py-3 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-40 sm:px-5"
         >
           Enviar
         </button>

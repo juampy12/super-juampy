@@ -102,14 +102,15 @@ export function riskBadge(level: string | null | undefined, absDiff?: number | n
   }
 }
 
+// Fase 5: colores semánticos del sistema visual (solo presentación).
 export const TONE_CLASSES: Record<string, string> = {
-  blue: "bg-blue-100 text-blue-800 border-blue-200",
-  orange: "bg-orange-100 text-orange-800 border-orange-200",
-  red: "bg-red-100 text-red-800 border-red-200",
-  yellow: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  purple: "bg-purple-100 text-purple-800 border-purple-200",
-  lime: "bg-lime-100 text-lime-800 border-lime-200",
-  green: "bg-green-100 text-green-800 border-green-200",
+  blue: "bg-[#E8F0FA] text-[#1A5FA8] border-[#B9CFE8]",
+  orange: "bg-[#FFF1D6] text-[#8A5300] border-[#F0C46C]",
+  red: "bg-[#FCE8EE] text-[#9F1239] border-[#F3B8C9]",
+  yellow: "bg-[#FFF1D6] text-[#8A5300] border-[#F0C46C]",
+  purple: "bg-[#EFEAFA] text-[#5B3FA0] border-[#D5CBF0]",
+  lime: "bg-[#EEF5D6] text-[#4B5C10] border-[#D3E39A]",
+  green: "bg-[#E6F4EA] text-[#1E7D3A] border-[#B9DFC4]",
 };
 
 /** Columnas de cash_shifts que ve un cajero mientras el turno está abierto (sin esperado). */

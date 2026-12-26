@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useEffect, useState } from "react";
 
@@ -17,7 +18,7 @@ const SOURCE: Record<string, string> = {
   sin_detalle: "Sin detalle (automático o anterior)",
 };
 
-const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const money = (n: number | null) => (n === null ? "—" : formatARS(n));
 const dt = (ts: string) =>
   new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
 
@@ -45,25 +46,25 @@ export default function PriceChanges({ from, to }: { from: string; to: string })
   }, [from, to]);
 
   return (
-    <section className="rounded-xl border bg-white p-4" data-testid="price-changes">
+    <section className="rounded-md border bg-white p-4" data-testid="price-changes">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-semibold">Cambios de precio</h2>
-        <span className="text-xs text-neutral-500">{rows ? `${rows.length}${truncated ? "+" : ""} cambios` : ""}</span>
+        <span className="text-xs text-[#5B6470]">{rows ? `${rows.length}${truncated ? "+" : ""} cambios` : ""}</span>
       </div>
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      {!rows && !error && <p className="text-sm text-neutral-500">Cargando…</p>}
-      {rows && rows.length === 0 && <p className="text-sm text-neutral-500">Sin cambios de precio en el rango.</p>}
+      {error && <p className="text-sm text-[#9F1239]">{error}</p>}
+      {!rows && !error && <p className="text-sm text-[#5B6470]">Cargando…</p>}
+      {rows && rows.length === 0 && <p className="text-sm text-[#5B6470]">Sin cambios de precio en el rango.</p>}
       {rows && rows.length > 0 && (
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10 border-b bg-white text-left text-xs text-neutral-500 [&_th]:px-2 [&_th]:py-1.5">
+            <thead className="sticky top-0 z-10 border-b bg-white text-left text-xs text-[#5B6470] [&_th]:px-2 [&_th]:py-1.5">
               <tr><th>Fecha</th><th>Producto</th><th className="text-right">Antes</th><th className="text-right">Después</th><th>Origen</th><th>Quién</th></tr>
             </thead>
             <tbody className="divide-y [&_td]:px-2 [&_td]:py-1.5">
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="whitespace-nowrap">{dt(r.at)}</td>
-                  <td>{r.product_name ?? "—"} <span className="text-xs text-neutral-400">{r.sku}</span></td>
+                  <td>{r.product_name ?? "—"} <span className="text-xs text-[#68707C]">{r.sku}</span></td>
                   <td className="whitespace-nowrap text-right">{money(r.old_price)}</td>
                   <td className="whitespace-nowrap text-right font-medium">{money(r.new_price)}</td>
                   <td>{SOURCE[r.source] ?? r.source}</td>

@@ -4,7 +4,8 @@ import { AnalyticsDashboard } from "@/components/analytics/AnalyticsDashboard";
 import type { Store } from "@/lib/analytics/types";
 import { verifySession } from "@/lib/jwt";
 import { isSupervisor } from "@/lib/session";
-import { STORES } from "@/lib/stores";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { shortStoreName } from "@/lib/storeNames";
 
 /**
  * Panel de analítica de clientes (solo supervisores).
@@ -12,7 +13,6 @@ import { STORES } from "@/lib/stores";
  * el motor de visión tiene que arrancar con `--store-id <ese UUID>` para que
  * sus métricas aparezcan acá.
  */
-const ANALYTICS_STORES: Store[] = STORES.map((s) => ({ id: s.id, name: s.short }));
 
 export default async function AnalyticsPage() {
   // El middleware ya exige cookie válida; acá se exige además el rol, para que
@@ -22,5 +22,8 @@ export default async function AnalyticsPage() {
   if (!session) redirect("/pos-login?redirect=%2Fanalytics");
   if (!isSupervisor(session)) redirect("/ventas");
 
-  return <AnalyticsDashboard stores={ANALYTICS_STORES} />;
+  // Fase 5: sucursales activas desde la base (antes, lista fija en el código).
+  const { data } = await supabaseAdmin.from("stores").select("id, name").eq("active", true).order("name");
+  const stores: Store[] = ((data ?? []) as { id: string; name: string }[]).map((s) => ({ id: s.id, name: shortStoreName(s.name) }));
+  return <AnalyticsDashboard stores={stores} />;
 }

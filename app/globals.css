@@ -344,3 +344,49 @@ span.sj-qty-v { width: auto; min-width: 44px; padding: 0 6px; }
   .sj-carga-hist { position: static; max-height: none; }
 }
 @media (max-width: 700px) { .sj-carga-prod { grid-template-columns: minmax(0, 1fr); } }
+
+/* ====== Encabezados de página y panel del dueño (fase 5) ====== */
+.sj-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 16px 0 12px; }
+.sj-h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+.sj-fecha { margin-left: 10px; font-size: 15px; font-weight: 400; color: var(--sj-gris); }
+.sj-panel-dueno { padding-bottom: 16px; }
+.sj-ventas-hoy { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+.sj-vh-total { padding: 16px 20px; border-right: 1px solid var(--sj-linea-suave); }
+.sj-vh-valor { font-size: 50px; line-height: 1.05; margin: 4px 0 6px; }
+.sj-vh-suc { padding: 14px 20px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.sj-vh-fila { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 90px; align-items: center; gap: 14px; }
+.sj-barra { height: 14px; background: var(--sj-linea-suave); border-radius: 3px; overflow: hidden; position: relative; }
+.sj-barra i { position: absolute; inset: 0 auto 0 0; background: var(--sj-azul); border-radius: 3px; }
+.sj-panel-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.sj-col-7 { grid-column: span 7; } .sj-col-5 { grid-column: span 5; } .sj-col-6 { grid-column: span 6; }
+.sj-sec { overflow: hidden; }
+.sj-sec-h { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--sj-linea-suave); }
+.sj-sec-h h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.sj-sec-h a { margin-left: auto; color: var(--sj-azul); font-size: 13px; }
+.sj-alertas { list-style: none; margin: 0; padding: 0; }
+.sj-alertas li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--sj-linea-suave); }
+.sj-alertas li:last-child { border-bottom: 0; }
+.sj-alertas b { display: block; font-weight: 600; font-size: 14px; }
+.sj-alertas small { display: block; color: var(--sj-gris); font-size: 12px; }
+.sj-alerta-n { font-size: 24px; color: var(--sj-tinta); text-decoration: none; min-width: 32px; text-align: right; }
+.sj-ic { width: 34px; height: 34px; border-radius: 6px; display: grid; place-items: center; }
+.sj-ic-error { background: var(--sj-error-bg); color: var(--sj-error); }
+.sj-ic-offline { background: var(--sj-offline-bg); color: var(--sj-offline); }
+.sj-ic-aviso { background: var(--sj-aviso-bg); color: var(--sj-aviso); }
+.sj-ic-info { background: var(--sj-azul-claro); color: var(--sj-azul); }
+.sj-minibarra { display: inline-block; height: 8px; background: var(--sj-azul); border-radius: 2px; vertical-align: middle; margin-right: 8px; }
+@media (max-width: 1100px) {
+  .sj-col-7, .sj-col-5 { grid-column: span 12; }
+  .sj-ventas-hoy { grid-template-columns: 200px minmax(0, 1fr); }
+  .sj-vh-valor { font-size: 38px; }
+  .sj-vh-fila { grid-template-columns: 110px minmax(0, 1fr) 100px; }
+  .sj-vh-fila > :last-child { display: none; }
+}
+@media (max-width: 760px) {
+  .sj-col-6 { grid-column: span 12; }
+  .sj-ventas-hoy { grid-template-columns: minmax(0, 1fr); }
+  .sj-vh-total { border-right: 0; border-bottom: 1px solid var(--sj-linea-suave); }
+}
+
+/* Calendario de reportes con el azul de acción (fase 5) */
+.rdp-root { --rdp-accent-color: var(--sj-azul); --rdp-accent-background-color: var(--sj-azul-claro); --rdp-today-color: var(--sj-azul); }

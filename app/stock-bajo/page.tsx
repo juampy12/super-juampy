@@ -181,7 +181,7 @@ export default function StockBajoPage() {
 
   return (
     <div className="space-y-4 overflow-x-hidden p-4 sm:p-6">
-      <div className="flex flex-col gap-4 rounded-3xl border border-[#DADDE2] bg-white p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-lg border border-[#DADDE2] bg-white p-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-3">
           <h1 className="text-2xl font-semibold">Stock bajo</h1>
           <p className="text-sm text-[#5B6470] max-w-2xl">
@@ -224,7 +224,7 @@ export default function StockBajoPage() {
       </div>
 
       {/* Filtros */}
-      <div className="grid gap-3 rounded-3xl border border-[#DADDE2] bg-white p-4 lg:grid-cols-[minmax(220px,280px)_minmax(320px,360px)_minmax(180px,220px)_minmax(240px,320px)] lg:items-end">
+      <div className="grid gap-3 rounded-lg border border-[#DADDE2] bg-white p-4 lg:grid-cols-[minmax(220px,280px)_minmax(320px,360px)_minmax(180px,220px)_minmax(240px,320px)] lg:items-end">
         <div className="space-y-2">
           <div className="text-sm font-medium text-[#3B424B]">Sucursal</div>
           <select
@@ -263,16 +263,16 @@ export default function StockBajoPage() {
         </label>
 
         <div className="ml-auto grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
-            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Items</div>
+          <div className="rounded-lg border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs text-[#5B6470]">Items</div>
             <div className="mt-2 text-3xl font-semibold text-black">{sortedRows.length}</div>
           </div>
-          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
-            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Faltante total</div>
+          <div className="rounded-lg border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs text-[#5B6470]">Faltante total</div>
             <div className="mt-2 text-3xl font-semibold text-black">{Number(totalMissing).toFixed(0)}</div>
           </div>
-          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
-            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Valor faltante</div>
+          <div className="rounded-lg border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs text-[#5B6470]">Valor faltante</div>
             <div className="mt-2 text-3xl font-semibold text-black">{money.format(totalValue)}</div>
           </div>
         </div>
@@ -281,7 +281,7 @@ export default function StockBajoPage() {
       {/* Tabla */}
       <div className="border rounded-md bg-white overflow-hidden">
         {sortedRows.length === 0 ? (
-          <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-[#DADDE2] bg-[#F7F8FA] px-6 py-10 text-center text-sm text-[#5B6470]">
+          <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-[#DADDE2] bg-[#F7F8FA] px-6 py-10 text-center text-sm text-[#5B6470]">
             <Icon name="package" size={30} className="text-[#68707C]" />
             <div className="max-w-xl text-base font-medium text-[#1F2328]">
               {rows.length > 0 && onlyMissing

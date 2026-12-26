@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { getPosEmployee } from "@/lib/posSession";
+import { formatARS } from "@/lib/format";
 import { riskBadge, TONE_CLASSES } from "@/lib/cashShift";
 
 type Store = { id: string; name: string };
@@ -51,7 +52,7 @@ function isoDate(d: Date) {
 
 function money(n: number | null | undefined) {
   if (n == null || Number.isNaN(Number(n))) return "—";
-  return `$${Number(n).toFixed(2)}`;
+  return formatARS(Number(n));
 }
 
 // Fase 2.2: solo "bajo" es OK; sin conteo, sin conciliar o un nivel desconocido nunca.
@@ -160,7 +161,7 @@ export default function InteligenciaDiferenciasPage() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-3">
           <h1 className="text-xl font-bold sm:text-2xl">Inteligencia · Diferencias de caja</h1>
-          <p className="max-w-2xl text-sm text-neutral-600">
+          <p className="max-w-2xl text-sm text-[#5B6470]">
             Compara lo <b>esperado</b> (ventas, retiros e ingresos) con lo <b>contado</b> al cerrar cada turno, por día y caja.
             <br />
             <b>PENDIENTE</b>: caja sin abrir o turno sin cerrar. <b>SIN CONTEO</b>: turno cerrado sin contar el efectivo.
@@ -169,11 +170,11 @@ export default function InteligenciaDiferenciasPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(180px,220px)_minmax(180px,220px)_minmax(220px,260px)_minmax(180px,220px)] items-end">
+      <div className="grid gap-4 rounded-lg border border-[#DADDE2] bg-white p-4 sm:grid-cols-[minmax(180px,220px)_minmax(180px,220px)_minmax(220px,260px)_minmax(180px,220px)] items-end">
         <div className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-[0.15em] text-neutral-500">Desde</div>
+          <div className="text-xs font-medium text-[#5B6470]">Desde</div>
           <input
-            className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
@@ -181,9 +182,9 @@ export default function InteligenciaDiferenciasPage() {
         </div>
 
         <div className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-[0.15em] text-neutral-500">Hasta</div>
+          <div className="text-xs font-medium text-[#5B6470]">Hasta</div>
           <input
-            className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
@@ -191,9 +192,9 @@ export default function InteligenciaDiferenciasPage() {
         </div>
 
         <div className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-[0.15em] text-neutral-500">Sucursal</div>
+          <div className="text-xs font-medium text-[#5B6470]">Sucursal</div>
           <select
-            className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
             value={storeId}
             onChange={(e) => setStoreId(e.target.value)}
           >
@@ -209,7 +210,7 @@ export default function InteligenciaDiferenciasPage() {
         <div className="flex items-end">
           <button
             onClick={load}
-            className="w-full rounded-2xl bg-black px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={loading}
           >
             {loading ? "Cargando..." : "Actualizar"}
@@ -217,34 +218,34 @@ export default function InteligenciaDiferenciasPage() {
         </div>
       </div>
 
-      {err && <div className="border border-red-300 bg-red-50 text-red-700 rounded p-3">{err}</div>}
+      {err && <div className="border border-[#F3B8C9] bg-[#FCE8EE] text-[#9F1239] rounded p-3">{err}</div>}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Total</div>
+        <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+          <div className="text-xs text-[#5B6470]">Total</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.total}</div>
         </div>
-        <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">SIN COMPARAR</div>
+        <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+          <div className="text-xs text-[#5B6470]">SIN COMPARAR</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.pendiente}</div>
         </div>
-        <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">ALTO</div>
+        <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+          <div className="text-xs text-[#5B6470]">ALTO</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.alto}</div>
         </div>
-        <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">ATENCIÓN / CONCILIAR</div>
+        <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+          <div className="text-xs text-[#5B6470]">ATENCIÓN / CONCILIAR</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.medio}</div>
         </div>
-        <div className="rounded-3xl border border-neutral-200 bg-white px-4 py-4 shadow-sm">
-          <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">OK</div>
+        <div className="rounded-lg border border-[#DADDE2] bg-white px-4 py-4">
+          <div className="text-xs text-[#5B6470]">OK</div>
           <div className="mt-2 text-3xl font-semibold text-black">{stats.ok}</div>
         </div>
       </div>
 
       <div className="space-y-3 md:hidden">
         {sorted.length === 0 && !loading ? (
-          <div className="rounded-2xl border bg-white p-4 text-sm opacity-70">Sin datos para el rango seleccionado.</div>
+          <div className="rounded-lg border bg-white p-4 text-sm opacity-70">Sin datos para el rango seleccionado.</div>
         ) : (
           sorted.map((r) => {
             const key = `${r.day}:${r.store_id}:${r.register_id}`;
@@ -253,24 +254,24 @@ export default function InteligenciaDiferenciasPage() {
             const dt = r.diff_total;
             const dtText = diffText(dt, r.abs_diff_total);
             return (
-              <article key={key} className="rounded-2xl border bg-white p-3 shadow-sm">
+              <article key={key} className="rounded-lg border bg-white p-3">
                 <button type="button" className="w-full text-left" onClick={() => setOpenKey(isOpen ? "" : key)}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="text-xs text-neutral-500">{r.day}</div>
+                      <div className="text-xs text-[#5B6470]">{r.day}</div>
                       <div className="mt-1 font-semibold">{r.store_name ?? r.store_id}</div>
-                      <div className="text-sm text-neutral-600">{r.register_name ?? r.register_id}</div>
+                      <div className="text-sm text-[#5B6470]">{r.register_name ?? r.register_id}</div>
                     </div>
                     <div className="text-right">
                       <span className={`inline-flex rounded-full border px-2 py-1 text-xs font-semibold ${b.cls}`}>{b.text}</span>
                       <div className="mt-2 text-sm font-semibold">{dtText}</div>
                     </div>
                   </div>
-                  <div className="mt-2 text-xs text-neutral-600">{r.reasons?.[0] ?? "—"}</div>
-                  <div className="mt-2 text-xs text-neutral-500">{isOpen ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
+                  <div className="mt-2 text-xs text-[#5B6470]">{r.reasons?.[0] ?? "—"}</div>
+                  <div className="mt-2 text-xs text-[#5B6470]">{isOpen ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
                 </button>
                 {isOpen && (
-                  <div className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm">
+                  <div className="mt-3 rounded-md bg-[#F7F8FA] p-3 text-sm">
                     {NO_COMPARISON.has(r.risk_level) ? (
                       <div><b>{b.text}:</b> {r.reasons?.[0] ?? "no hay conteo de efectivo para comparar."}</div>
                     ) : (
@@ -283,8 +284,8 @@ export default function InteligenciaDiferenciasPage() {
                           ["Cuenta corriente", r.diff_cuenta_corriente, r.expected_cuenta_corriente, r.declared_cuenta_corriente],
                           ["Mixto", r.diff_mixto, r.expected_mixto, r.declared_mixto],
                         ].map(([label, diff, expected, declared]) => (
-                          <div key={String(label)} className="rounded-xl border bg-white p-2">
-                            <div className="text-xs uppercase text-neutral-500">{label} (real − esperado)</div>
+                          <div key={String(label)} className="rounded-md border bg-white p-2">
+                            <div className="text-xs text-[#5B6470]">{label} (real − esperado)</div>
                             <div className="font-semibold">{money(diff as number | null)}</div>
                             <div className="text-xs opacity-70">Esperado: {money(expected as number | null)} · Real (contado o lote): {money(declared as number | null)}</div>
                           </div>
@@ -303,9 +304,9 @@ export default function InteligenciaDiferenciasPage() {
         )}
       </div>
 
-      <div className="hidden rounded-3xl border border-neutral-200 bg-white shadow-sm overflow-x-auto overflow-y-hidden md:block">
+      <div className="hidden rounded-lg border border-[#DADDE2] bg-white overflow-x-auto overflow-y-hidden md:block">
         <table className="min-w-[1200px] w-max text-sm divide-y divide-neutral-200">
-          <thead className="sticky top-0 z-10 bg-gray-50 text-xs uppercase tracking-[0.12em] text-neutral-600">
+          <thead className="sticky top-0 z-10 bg-[#F7F8FA] text-xs text-[#5B6470]">
             <tr>
               <th className="p-3 text-left">Día</th>
               <th className="p-3 text-left">Sucursal</th>
@@ -339,53 +340,53 @@ export default function InteligenciaDiferenciasPage() {
                       <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${b.cls}`}>{b.text}</span>
                     </td>
                     <td className="p-3 text-right font-semibold">{dtText}</td>
-                    <td className="p-3 text-neutral-700">{r.reasons?.[0] ?? "—"}</td>
+                    <td className="p-3 text-[#3B424B]">{r.reasons?.[0] ?? "—"}</td>
                   </tr>
 
                   {isOpen && (
                     <tr>
-                      <td colSpan={6} className="p-4 bg-neutral-50">
+                      <td colSpan={6} className="p-4 bg-[#F7F8FA]">
                         {NO_COMPARISON.has(r.risk_level) ? (
-                          <div className="text-sm text-neutral-700">
+                          <div className="text-sm text-[#3B424B]">
                             <b>{b.text}:</b> {r.reasons?.[0] ?? "no hay conteo de efectivo para comparar."}{" "}
                             <a className="underline" href="/caja/turnos">Ver turnos de caja</a>
                           </div>
                         ) : (
                           <div className="grid gap-3 text-sm md:grid-cols-3">
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Efectivo (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">Efectivo (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_cash)}</div>
-                              <div className="mt-2 text-xs text-neutral-500">
+                              <div className="mt-2 text-xs text-[#5B6470]">
                                 Esperado: {money(r.expected_cash)} · Real (contado o lote): {money(r.declared_cash)}
                               </div>
                             </div>
 
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Débito (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">Débito (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_debit)}</div>
-                              <div className="mt-2 text-xs text-neutral-500">
+                              <div className="mt-2 text-xs text-[#5B6470]">
                                 Esperado: {money(r.expected_debit)} · Real (contado o lote): {money(r.declared_debit)}
                               </div>
                             </div>
 
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">MP (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">MP (real − esperado)</div>
                               <div className="mt-2 text-base font-semibold text-black">{money(r.diff_mp)}</div>
-                              <div className="mt-2 text-xs text-neutral-500">
+                              <div className="mt-2 text-xs text-[#5B6470]">
                                 Esperado: {money(r.expected_mp)} · Real (contado o lote): {money(r.declared_mp)}
                               </div>
                             </div>
 
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Crédito (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">Crédito (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_credit)}</div>
                               <div className="text-xs opacity-70">
                                 Esperado: {money(r.expected_credit)} · Real (contado o lote): {money(r.declared_credit)}
                               </div>
                             </div>
 
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Cuenta corriente (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">Cuenta corriente (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_cuenta_corriente)}</div>
                               <div className="text-xs opacity-70">
                                 Esperado: {money(r.expected_cuenta_corriente)} · Real (contado o lote):{" "}
@@ -393,8 +394,8 @@ export default function InteligenciaDiferenciasPage() {
                               </div>
                             </div>
 
-                            <div className="rounded-3xl border border-neutral-200 bg-white p-3 shadow-sm">
-                              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Mixto (real − esperado)</div>
+                            <div className="rounded-lg border border-[#DADDE2] bg-white p-3">
+                              <div className="text-xs text-[#5B6470]">Mixto (real − esperado)</div>
                               <div className="font-semibold">{money(r.diff_mixto)}</div>
                               <div className="text-xs opacity-70">
                                 Esperado: {money(r.expected_mixto)} · Real (contado o lote): {money(r.declared_mixto)}

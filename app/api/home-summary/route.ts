@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
-import { STORES } from "@/lib/stores";
+import { shortStoreName } from "@/lib/storeNames";
 
 function ymd(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     const yesterday = ymd(new Date(now.getTime() - 86400000));
     const threeDaysAgo = ymd(new Date(now.getTime() - 2 * 86400000));
 
-    const [salesRes, diffRes, minRes] = await Promise.all([
+    const [salesRes, diffRes, minRes, storesRes] = await Promise.all([
       supabaseAdmin.from("v_sales_daily").select("*").gte("date", yesterday).lte("date", today),
       supabaseAdmin.rpc("register_cash_diff", {
         p_date_from: threeDaysAgo,
@@ -43,6 +43,8 @@ export async function GET(req: NextRequest) {
         p_store_id: null,
       }),
       supabaseAdmin.from("product_min_stock").select("product_id, store_id, min_stock"),
+      // Fase 5: sucursales activas desde la base (antes, una lista fija en el código).
+      supabaseAdmin.from("stores").select("id, name").eq("active", true).order("name", { ascending: true }),
     ]);
 
     if (salesRes.error) {
@@ -58,9 +60,10 @@ export async function GET(req: NextRequest) {
     const todayTickets = todayRows.reduce((acc: number, r: any) => acc + Number(r.tickets ?? 0), 0);
     const yesterdayTotal = yesterdayRows.reduce((acc: number, r: any) => acc + getRevenue(r), 0);
 
-    const byStore = STORES.map((s) => {
+    if (storesRes.error) console.error("home-summary stores error:", storesRes.error);
+    const byStore = ((storesRes.data ?? []) as { id: string; name: string }[]).map((s) => {
       const row = todayRows.find((r: any) => r.store_id === s.id);
-      return { store_id: s.id, name: s.short, total: row ? getRevenue(row) : 0 };
+      return { store_id: s.id, name: shortStoreName(s.name), total: row ? getRevenue(row) : 0, tickets: row ? Number(row.tickets ?? 0) : 0 };
     });
 
     const vsYesterdayPct =

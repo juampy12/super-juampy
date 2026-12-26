@@ -1,7 +1,8 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useCallback, useEffect, useState } from "react";
-import { STORES } from "@/lib/stores";
+import { useStores } from "@/app/_components/useStores";
 
 // Fase 4 — Ventas offline que hay que conciliar (o ya conciliadas).
 // Conciliar no cambia importes ni stock: deja constancia de qué se verificó.
@@ -26,10 +27,9 @@ export const REASON_LABEL: Record<string, string> = {
   producto_inactivo: "Incluye un producto desactivado",
 };
 
-const money = (n: number | null) => (n === null ? "—" : `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const money = (n: number | null) => (n === null ? "—" : formatARS(n));
 const dt = (ts: string | null) =>
   ts ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts)) : "—";
-const storeName = (id: string | null) => STORES.find((s) => s.id === id)?.name ?? "—";
 
 const ASSIGN_LABEL: Record<string, string> = {
   turno_original: "Al turno en que se cobró",
@@ -38,6 +38,8 @@ const ASSIGN_LABEL: Record<string, string> = {
 };
 
 export default function OfflineSales() {
+  const { stores } = useStores();
+  const storeName = (id: string | null) => stores.find((s) => s.id === id)?.short ?? "—";
   const [status, setStatus] = useState<"pendiente" | "conciliada" | "diferencia_precio">("pendiente");
   const [assignBy, setAssignBy] = useState<Record<string, string>>({});
   const [rows, setRows] = useState<Sale[] | null>(null);
@@ -83,7 +85,7 @@ export default function OfflineSales() {
   }
 
   return (
-    <section className="rounded-xl border bg-white p-4" data-testid="offline-sales">
+    <section className="rounded-md border bg-white p-4" data-testid="offline-sales">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Ventas offline a conciliar</h2>
         <div className="flex gap-1 text-sm">
@@ -95,21 +97,21 @@ export default function OfflineSales() {
           ))}
         </div>
       </div>
-      <p className="mb-2 text-xs text-neutral-500">
+      <p className="mb-2 text-xs text-[#5B6470]">
         Ventas cobradas sin conexión que el sistema registró pero que necesitan una revisión: nunca se descartan ni se corrigen solas.
         «Venta» es lo que se cobró; «Referencia hoy» es el mismo carrito a los precios vigentes al sincronizar.
       </p>
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      {!rows && !error && <p className="text-sm text-neutral-500">Cargando…</p>}
+      {error && <p className="text-sm text-[#9F1239]">{error}</p>}
+      {!rows && !error && <p className="text-sm text-[#5B6470]">Cargando…</p>}
       {rows && rows.length === 0 && (
-        <p className="text-sm text-neutral-500">
+        <p className="text-sm text-[#5B6470]">
           {status === "pendiente" ? "No hay ventas offline pendientes de conciliar." : status === "conciliada" ? "Todavía no hay ventas conciliadas." : "No hay ventas offline con diferencia de precio."}
         </p>
       )}
       {rows && rows.length > 0 && (
         <div className="max-h-[28rem] overflow-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10 border-b bg-white text-left text-xs text-neutral-500 [&_th]:px-2 [&_th]:py-1.5">
+            <thead className="sticky top-0 z-10 border-b bg-white text-left text-xs text-[#5B6470] [&_th]:px-2 [&_th]:py-1.5">
               <tr>
                 <th>Cobrada (caja)</th><th>Recibida</th><th>Sucursal</th>
                 <th className="text-right">Venta</th><th className="text-right">Referencia hoy</th><th className="text-right">Diferencia</th><th className="text-right">Cobrado</th>
@@ -123,8 +125,8 @@ export default function OfflineSales() {
                   <td className="whitespace-nowrap">{dt(s.received_at)}</td>
                   <td>
                     {storeName(s.store_id)}
-                    {s.voided && <span className="ml-1 text-xs text-red-700">(anulada)</span>}
-                    {s.pending_assignment && <div className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 text-xs text-amber-800" data-testid="pending-assignment">Pendiente de asignación</div>}
+                    {s.voided && <span className="ml-1 text-xs text-[#9F1239]">(anulada)</span>}
+                    {s.pending_assignment && <div className="mt-0.5 inline-block rounded bg-[#FFF1D6] px-1.5 text-xs text-[#8A5300]" data-testid="pending-assignment">Pendiente de asignación</div>}
                   </td>
                   <td className="whitespace-nowrap text-right font-medium">{money(s.total)}</td>
                   <td className="whitespace-nowrap text-right">{money(s.reference_total)}</td>
@@ -146,16 +148,16 @@ export default function OfflineSales() {
                           </select>
                         )}
                         <button disabled={busy === s.id} onClick={() => void reconcile(s)}
-                          className="rounded-lg border border-emerald-600 px-3 py-1 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+                          className="rounded-lg border border-emerald-600 px-3 py-1 text-[#1E7D3A] hover:bg-emerald-50 disabled:opacity-50">
                           Conciliar
                         </button>
                       </div>
                     ) : status === "diferencia_precio" ? (
-                      <span className="text-xs text-neutral-500">{s.review === "conciliada" ? "conciliada" : "informativa"}</span>
+                      <span className="text-xs text-[#5B6470]">{s.review === "conciliada" ? "conciliada" : "informativa"}</span>
                     ) : (
                       <div className="text-xs">
                         <div>{s.reviewed_by ?? "—"} · {dt(s.reviewed_at)}</div>
-                        <div className="text-neutral-600">{s.note}</div>
+                        <div className="text-[#5B6470]">{s.note}</div>
                       </div>
                     )}
                   </td>

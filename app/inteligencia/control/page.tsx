@@ -129,7 +129,7 @@ export default function IntelligenceControlPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border bg-white p-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border bg-white p-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
         <div className="min-w-0">
           <label className="text-xs opacity-70">Desde</label>
           <input
@@ -168,7 +168,7 @@ export default function IntelligenceControlPage() {
 
         <button
           onClick={load}
-          className="rounded bg-black px-4 py-3 text-white sm:py-2"
+          className="rounded bg-[#1A5FA8] px-4 py-3 text-white sm:py-2"
           disabled={loading}
         >
           {loading ? "Cargando..." : "Actualizar"}
@@ -176,7 +176,7 @@ export default function IntelligenceControlPage() {
       </div>
 
       {err && (
-        <div className="border border-red-300 bg-red-50 text-red-700 rounded p-3">
+        <div className="border border-[#F3B8C9] bg-[#FCE8EE] text-[#9F1239] rounded p-3">
           {err}
         </div>
       )}
@@ -202,8 +202,8 @@ export default function IntelligenceControlPage() {
       </div>
 
       {alerts.length > 0 && (
-        <div className="border rounded p-3 bg-yellow-50">
-          <div className="font-semibold mb-2">⚠ Alertas</div>
+        <div className="border rounded p-3 bg-[#FFF1D6]">
+          <div className="font-semibold mb-2">Alertas</div>
           <div className="space-y-2 text-sm">
             {alerts.slice(0, 10).map((r, i) => (
               <div key={`${r.day}:${r.store_id}:${r.register_id}:${i}`}>
@@ -219,14 +219,14 @@ export default function IntelligenceControlPage() {
       {/* Tabla simple + motivos */}
       <div className="space-y-3 md:hidden">
         {rows.length === 0 && !loading ? (
-          <div className="rounded-2xl border bg-white p-4 text-sm opacity-70">Sin datos para el rango seleccionado.</div>
+          <div className="rounded-lg border bg-white p-4 text-sm opacity-70">Sin datos para el rango seleccionado.</div>
         ) : (
           rows.map((r) => {
             const key = `${r.day}:${r.store_id}:${r.register_id}`;
             const isOpen = openKey === key;
             const b = levelMeta(r.risk_level, r.risk_score);
             return (
-              <article key={key} className="rounded-2xl border bg-white p-3 shadow-sm">
+              <article key={key} className="rounded-lg border bg-white p-3">
                 <button type="button" className="w-full text-left" onClick={() => setOpenKey(isOpen ? "" : key)}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -240,18 +240,18 @@ export default function IntelligenceControlPage() {
                     </div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase opacity-60">Tickets</div><div className="font-semibold">{r.tickets}</div></div>
-                    <div className="rounded-xl bg-neutral-50 p-2"><div className="text-[11px] uppercase opacity-60">Ventas</div><div className="font-semibold">${Number(r.total_sales).toFixed(2)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] opacity-60">Tickets</div><div className="font-semibold">{r.tickets}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] opacity-60">Ventas</div><div className="font-semibold">${Number(r.total_sales).toFixed(2)}</div></div>
                   </div>
-                  <div className="mt-2 text-xs text-neutral-600">{r.reasons?.[0] ?? "Sin motivo fuerte"}</div>
-                  <div className="mt-2 text-xs text-neutral-500">{isOpen ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
+                  <div className="mt-2 text-xs text-[#5B6470]">{r.reasons?.[0] ?? "Sin motivo fuerte"}</div>
+                  <div className="mt-2 text-xs text-[#5B6470]">{isOpen ? "▼ Ocultar detalle" : "▶ Ver detalle"}</div>
                 </button>
                 {isOpen && (
-                  <div className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm">
+                  <div className="mt-3 rounded-md bg-[#F7F8FA] p-3 text-sm">
                     <div className="grid grid-cols-1 gap-2">
-                      <div className="rounded-xl border bg-white p-2"><div className="text-xs opacity-70">% Efectivo</div><div className="font-semibold">{(Number(r.cash_ratio) * 100).toFixed(1)}%</div><div className="text-xs opacity-70">Δ vs promedio: {r.cash_ratio_delta == null ? "—" : `${(Number(r.cash_ratio_delta) * 100).toFixed(1)} pts`}</div></div>
-                      <div className="rounded-xl border bg-white p-2"><div className="text-xs opacity-70">% Vuelto</div><div className="font-semibold">{(Number(r.change_ratio) * 100).toFixed(2)}%</div><div className="text-xs opacity-70">Δ vs promedio: {r.change_ratio_delta == null ? "—" : `${(Number(r.change_ratio_delta) * 100).toFixed(2)} pts`}</div></div>
-                      <div className="rounded-xl border bg-white p-2"><div className="text-xs opacity-70">Vueltos altos</div><div className="font-semibold">{r.high_change_tickets}</div><div className="text-xs opacity-70">Ventas con vuelto ≥ 25% del total</div></div>
+                      <div className="rounded-md border bg-white p-2"><div className="text-xs opacity-70">% Efectivo</div><div className="font-semibold">{(Number(r.cash_ratio) * 100).toFixed(1)}%</div><div className="text-xs opacity-70">Δ vs promedio: {r.cash_ratio_delta == null ? "—" : `${(Number(r.cash_ratio_delta) * 100).toFixed(1)} pts`}</div></div>
+                      <div className="rounded-md border bg-white p-2"><div className="text-xs opacity-70">% Vuelto</div><div className="font-semibold">{(Number(r.change_ratio) * 100).toFixed(2)}%</div><div className="text-xs opacity-70">Δ vs promedio: {r.change_ratio_delta == null ? "—" : `${(Number(r.change_ratio_delta) * 100).toFixed(2)} pts`}</div></div>
+                      <div className="rounded-md border bg-white p-2"><div className="text-xs opacity-70">Vueltos altos</div><div className="font-semibold">{r.high_change_tickets}</div><div className="text-xs opacity-70">Ventas con vuelto ≥ 25% del total</div></div>
                     </div>
                     <div className="mt-3 font-semibold">Motivos</div>
                     {r.reasons?.length ? <ul className="ml-5 list-disc space-y-1">{r.reasons.map((x, idx) => <li key={`${key}:reason:${idx}`}>{x}</li>)}</ul> : <div className="opacity-70">Sin motivos fuertes.</div>}
@@ -265,7 +265,7 @@ export default function IntelligenceControlPage() {
 
       <div className="hidden border rounded overflow-auto md:block">
         <table className="min-w-[1100px] w-full text-sm">
-          <thead className="bg-gray-50">
+          <thead className="bg-[#F7F8FA]">
             <tr>
               <th className="p-2 text-left">Día</th>
               <th className="p-2 text-left">Sucursal</th>

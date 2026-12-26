@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -73,7 +74,7 @@ export default function TopProducts({ storeId: initialStoreId, from: initialFrom
 
   const maxQty = Math.max(...items.map((x) => Number(x.qty_sold ?? 0)), 0);
   const fmtInt = (v: number) => new Intl.NumberFormat("es-AR").format(v);
-  const fmtMoney = (v: number) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(v);
+  const fmtMoney = (v: number) => formatARS(v, { decimals: 0 });
   const stockBadge = (stock: number) => {
     if (stock <= 0) return { label: "Sin stock", cls: "bg-red-100 text-red-800 border-red-200" };
     if (stock <= 5) return { label: "Stock bajo", cls: "bg-yellow-100 text-yellow-800 border-yellow-200" };
@@ -81,20 +82,20 @@ export default function TopProducts({ storeId: initialStoreId, from: initialFrom
   };
 
   if (!hasDates) return (
-    <div className="mt-4 border rounded-xl p-4 bg-white text-sm text-neutral-600">
+    <div className="mt-4 border rounded-md p-4 bg-white text-sm text-[#5B6470]">
       Seleccioná <b>Desde</b> y <b>Hasta</b> para ver el top de productos.
     </div>
   );
 
   return (
-    <div className="mt-4 border rounded-xl p-4 bg-white">
+    <div className="mt-4 border rounded-md p-4 bg-white">
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h3 className="font-semibold text-lg">Top de productos</h3>
         <button onClick={handleRefresh} className="text-sm border px-3 py-1 rounded-lg" disabled={loading}>
           ↻ {loading ? "Cargando…" : "Refrescar"}
         </button>
         {currentFrom && currentTo && (
-          <div className="text-xs text-neutral-500">Rango: {currentFrom} a {currentTo}</div>
+          <div className="text-xs text-[#5B6470]">Rango: {currentFrom} a {currentTo}</div>
         )}
       </div>
       {loading ? (
@@ -112,30 +113,30 @@ export default function TopProducts({ storeId: initialStoreId, from: initialFrom
             const badge = stockBadge(stock);
             const isWeighted = it.name.toLowerCase().includes("(x kg)");
             return (
-              <div key={it.product_id} className="text-left border rounded-xl p-4 hover:bg-gray-50 min-w-0 w-full box-border overflow-hidden">
+              <div key={it.product_id} className="text-left border rounded-md p-4 hover:bg-[#F7F8FA] min-w-0 w-full box-border overflow-hidden">
                 <div className="flex justify-between gap-2 min-w-0">
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs text-neutral-500 mb-1">
-                      #{rank} {rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : ""}
+                    <div className="text-xs text-[#5B6470] mb-1">
+                      #{rank}
                     </div>
                     <div className="font-semibold truncate">{it.name}</div>
-                    <div className="text-xs text-neutral-500 truncate">{it.sku ? `SKU: ${it.sku}` : "SKU: -"}</div>
+                    <div className="text-xs text-[#5B6470] truncate">{it.sku ? `SKU: ${it.sku}` : "SKU: -"}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs text-neutral-500">Vendidos</div>
+                    <div className="text-xs text-[#5B6470]">Vendidos</div>
                     <div className="text-xl font-bold tabular-nums leading-tight">
                       {isWeighted ? (qty < 1000 ? `${fmtInt(qty)} g` : `${(qty / 1000).toFixed(2)} kg`) : fmtInt(qty)}
                     </div>
-                    <div className="text-xs text-neutral-500">{isWeighted ? "" : "unid."}</div>
+                    <div className="text-xs text-[#5B6470]">{isWeighted ? "" : "unid."}</div>
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <div className="border rounded-lg p-2">
-                    <div className="text-[11px] text-neutral-500">Facturación</div>
+                    <div className="text-[11px] text-[#5B6470]">Facturación</div>
                     <div className="font-semibold">{fmtMoney(totalAmount)}</div>
                   </div>
                   <div className="border rounded-lg p-2">
-                    <div className="text-[11px] text-neutral-500">Stock</div>
+                    <div className="text-[11px] text-[#5B6470]">Stock</div>
                     <div className="flex justify-between items-center">
                       <div className="font-semibold">{fmtInt(stock)}</div>
                       <span className={`text-[11px] px-2 py-0.5 rounded-full border ${badge.cls}`}>{badge.label}</span>
@@ -146,7 +147,7 @@ export default function TopProducts({ storeId: initialStoreId, from: initialFrom
                   <div className="h-2 bg-neutral-200 rounded-full">
                     <div className="h-2 bg-neutral-900 rounded-full" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="text-[11px] text-neutral-500 mt-1">{pct}% vs el #1</div>
+                  <div className="text-[11px] text-[#5B6470] mt-1">{pct}% vs el #1</div>
                 </div>
               </div>
             );

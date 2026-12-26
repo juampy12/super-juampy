@@ -5,11 +5,8 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-const STORE_COLORS: Record<string, string> = {
-  "914dee4d-a78c-4f3f-8998-402c56fc88e9": "#CC2020",
-  "06ca13ff-d96d-4670-84d7-41057b3f6bc7": "#1A5FA8",
-  "fb38a57d-78cc-4ccc-92d4-c2cc2cefd22f": "#A8C62A",
-};
+// Fase 5: color por orden de sucursal (sin identificadores fijos).
+const PALETTE = ["#1A5FA8", "#CC2020", "#6B8A12", "#5B3FA0", "#8A5300", "#0F766E"];
 
 type Store = { id: string; name: string };
 
@@ -32,12 +29,13 @@ function fmtMoneyAxis(v: number): string {
 export default function ReportsCharts({
   lineChartData, barChartData, stores, selectedStore, hasData, hasBarData, tooltipMoney,
 }: Props) {
+  const STORE_COLORS: Record<string, string> = Object.fromEntries(stores.map((st, i) => [st.id, PALETTE[i % PALETTE.length]]));
   return (
     <>
-      <section className="rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-[#DADDE2] bg-white p-4">
         <h2 className="font-medium mb-4">Evolución de ventas diarias</h2>
         {!hasData ? (
-          <p className="py-10 text-center text-sm text-neutral-500">
+          <p className="py-10 text-center text-sm text-[#5B6470]">
             Sin datos en el rango seleccionado.
           </p>
         ) : (
@@ -84,10 +82,10 @@ export default function ReportsCharts({
         )}
       </section>
 
-      <section className="rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">
+      <section className="rounded-lg border border-[#DADDE2] bg-white p-4">
         <h2 className="font-medium mb-4">Ingresos totales por sucursal</h2>
         {!hasBarData ? (
-          <p className="py-10 text-center text-sm text-neutral-500">
+          <p className="py-10 text-center text-sm text-[#5B6470]">
             Sin datos en el rango seleccionado.
           </p>
         ) : (

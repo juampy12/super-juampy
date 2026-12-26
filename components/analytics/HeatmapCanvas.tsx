@@ -95,7 +95,7 @@ export function HeatmapCanvas({ heatmap, backgroundUrl, height = 300, ageSeconds
       </div>
       <canvas ref={canvasRef} width={800} height={height} className="hm" />
       {corrupt ? (
-        <p className="warn">⚠️ El mapa de calor recibido no tiene una forma válida — no se muestra.</p>
+        <p className="warn">El mapa de calor recibido no tiene una forma válida y no se muestra.</p>
       ) : (
         <p className="legend">
           <span className="dot cold" /> Menos tránsito
