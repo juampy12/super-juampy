@@ -46,7 +46,7 @@ export async function exportReceiptPDF(opts: {
   let y = margin;
   let hasLogo = false;
   try {
-    const logo = await toDataURL("/logo-super-juampy.png");
+    const logo = await toDataURL("/logo-ticket.png");
     doc.addImage(logo, "PNG", (W - 30) / 2, y, 30, 14);
     hasLogo = true;
   } catch { }

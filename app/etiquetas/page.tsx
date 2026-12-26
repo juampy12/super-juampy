@@ -1,5 +1,6 @@
 "use client";
 
+import Icon from "@/app/_components/ui/Icon";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getPosEmployee } from "@/lib/posSession";
@@ -308,7 +309,7 @@ export default function EtiquetasPage() {
               disabled={loadingAll || !storeId}
               title="Trae TODOS los productos que cumplan el filtro (sin límite de 40) y arma una etiqueta por cada uno"
             >
-              <i className="ti ti-stack-2" aria-hidden="true" />
+              <Icon name="ti-stack-2" size={18} />
               {loadingAll ? "Cargando…" : `Generar etiquetas de ${bulkScopeText} (${bulkModeText})`}
             </button>
           </div>
@@ -357,7 +358,7 @@ export default function EtiquetasPage() {
               onClick={generatePdf}
               disabled={generatingPdf}
             >
-              <i className="ti ti-file-type-pdf" aria-hidden="true" />
+              <Icon name="ti-file-type-pdf" size={18} />
               {generatingPdf
                 ? "Generando…"
                 : `Generar PDF${blankPrice ? " sin precio" : ""} (${totalLabels} ${totalLabels === 1 ? "etiqueta" : "etiquetas"})`}
@@ -414,7 +415,7 @@ export default function EtiquetasPage() {
                     if (window.confirm(`¿Eliminar los ${items.length} producto${items.length === 1 ? "" : "s"} de la lista de etiquetas?`)) setItems([]);
                   }}
                 >
-                  <i className="ti ti-trash" aria-hidden="true" />
+                  <Icon name="ti-trash" size={18} />
                   Eliminar todos
                 </button>
               )}
@@ -463,7 +464,7 @@ export default function EtiquetasPage() {
                         onClick={() => removeItem(item.product.id)}
                         title="Quitar producto"
                       >
-                        <i className="ti ti-x text-sm" aria-hidden="true" />
+                        <Icon name="ti-x" size={14} />
                       </button>
                     </div>
                   </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Icon from "@/app/_components/ui/Icon";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -102,7 +103,7 @@ export default function InicioPage() {
                 isUp ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
               }`}
             >
-              <i className={`ti ${isUp ? "ti-trending-up" : "ti-trending-down"}`} aria-hidden="true" />
+              <Icon name={isUp ? "ti-trending-up" : "ti-trending-down"} size={18} />
               {isUp ? "+" : ""}
               {pct}%
             </div>
@@ -143,7 +144,7 @@ export default function InicioPage() {
                 href="/inteligencia/diferencias"
                 className="flex items-center gap-1.5 text-xs font-medium text-amber-700"
               >
-                <i className="ti ti-alert-triangle" aria-hidden="true" />
+                <Icon name="ti-alert-triangle" size={18} />
                 Hay una diferencia de caja reciente para revisar
               </Link>
             )}
@@ -152,7 +153,7 @@ export default function InicioPage() {
                 href="/stock-bajo"
                 className="flex items-center gap-1.5 text-xs font-medium text-amber-700"
               >
-                <i className="ti ti-alert-triangle" aria-hidden="true" />
+                <Icon name="ti-alert-triangle" size={18} />
                 Hay stock crítico en algún producto
               </Link>
             )}
@@ -171,7 +172,7 @@ export default function InicioPage() {
                 className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl"
                 style={{ background: `${c.color}1a`, color: c.color }}
               >
-                <i className={`ti ${c.icon}`} aria-hidden="true" />
+                <Icon name={c.icon} size={18} />
               </span>
               <span className="text-sm font-medium text-black sm:text-base">{c.label}</span>
             </>
@@ -219,7 +220,7 @@ export default function InicioPage() {
                 aria-label="Cerrar"
                 className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-500 active:bg-neutral-100"
               >
-                <i className="ti ti-x text-xl" aria-hidden="true" />
+                <Icon name="ti-x" size={20} />
               </button>
             </div>
             <div className="flex flex-col gap-1">
@@ -234,7 +235,7 @@ export default function InicioPage() {
                     className="flex h-9 w-9 items-center justify-center rounded-xl text-base"
                     style={{ background: `${openCard.color}1a`, color: openCard.color }}
                   >
-                    <i className={`ti ${child.icon}`} aria-hidden="true" />
+                    <Icon name={child.icon} size={18} />
                   </span>
                   {child.label}
                 </Link>

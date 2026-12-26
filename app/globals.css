@@ -1,326 +1,160 @@
 ﻿@import "tailwindcss";
-@import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 
-/* ====== Marca / Theme base ====== */
-:root{
-  /* Marca (fallback, luego se pueden recalcular desde BrandTheme) */
+/* =====================================================================
+   Super Juampy POS — sistema visual (fase 5)
+   Colores fijos de la identidad. El rojo es solo marca: nunca errores.
+   ===================================================================== */
+:root {
+  --sj-rojo: #CC2020;
+  --sj-rojo-osc: #A81A1A;
+  --sj-azul: #1A5FA8;
+  --sj-azul-osc: #154C87;
+  --sj-azul-claro: #E8F0FA;
+  --sj-lima: #A8C62A;
+  --sj-tinta: #1F2328;
+  --sj-gris: #5B6470;
+  --sj-gris-claro: #68707C;
+  --sj-linea: #DADDE2;
+  --sj-linea-suave: #ECEEF1;
+  --sj-fondo: #F3F4F6;
+  --sj-superficie: #FFFFFF;
+  --sj-exito: #1E7D3A;
+  --sj-exito-bg: #E6F4EA;
+  --sj-aviso: #8A5300;
+  --sj-aviso-bg: #FFF1D6;
+  --sj-error: #9F1239;
+  --sj-error-bg: #FCE8EE;
+  --sj-offline: #5B3FA0;
+  --sj-offline-bg: #EFEAFA;
+
+  /* Compatibilidad con estilos anteriores que leen estas variables. */
   --brand: 204 32 32;
-  --brand-600: 180 20 20;
-  --brand-700: 150 10 10;
+  --brand-600: 168 26 26;
+  --brand-700: 140 20 20;
   --brand-fg: 255 255 255;
-
-  /* Theme base claro */
-  --background: #ffffff;
-  --foreground: #171717;
-
-  /* UI vars (usadas en layout y dark mode helpers) */
-  --bg: #f6f7f9;
+  --bg: var(--sj-fondo);
   --card: #ffffff;
-  --fg: #111827;
-  --muted: #6b7280;
-  --border: #e5e7eb;
-  --emerald: #16a34a;
+  --fg: var(--sj-tinta);
+  --muted: var(--sj-gris);
+  --border: var(--sj-linea);
+  --emerald: var(--sj-exito);
+  --background: #ffffff;
+  --foreground: var(--sj-tinta);
 }
 
-/* Tailwind v4 theme inline */
 @theme inline {
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-precio: var(--font-precio), var(--font-inter), system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-sj-rojo: var(--sj-rojo);
+  --color-sj-azul: var(--sj-azul);
+  --color-sj-azul-claro: var(--sj-azul-claro);
+  --color-sj-lima: var(--sj-lima);
+  --color-sj-tinta: var(--sj-tinta);
+  --color-sj-gris: var(--sj-gris);
+  --color-sj-linea: var(--sj-linea);
+  --color-sj-fondo: var(--sj-fondo);
+  --color-sj-exito: var(--sj-exito);
+  --color-sj-aviso: var(--sj-aviso);
+  --color-sj-error: var(--sj-error);
+  --color-sj-offline: var(--sj-offline);
 }
 
-/* Dark por preferencia del SO (fallback) */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-
-    --bg: #0b0b0b;
-    --card: #111111;
-    --fg: #fafafa;
-    --muted: #9ca3af;
-    --border: #222;
-  }
-}
-
-/* Modo oscuro forzado por data-theme="dark" (predomina) */
-html[data-theme="dark"] {
-  --bg: #0b0b0b;
-  --card: #111111;
-  --fg: #fafafa;
-  --muted: #9ca3af;
-  --border: #222;
-}
-
-/* ====== Base tipografía / color ====== */
-html, body { height: 100%; }
-html { font-size: 16px; }
+html { color-scheme: light; font-size: 16px; height: 100%; }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  min-height: 100%;
+  background: var(--sj-fondo);
+  color: var(--sj-tinta);
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
   overflow-x: hidden;
 }
 
-/* Tap targets */
-a, button { min-height: 44px; min-width: 44px; }
+/* Números de ancho fijo: columnas de importes alineadas. */
+.num, table td, table th { font-variant-numeric: tabular-nums; }
+/* Tipografía de precios (subconjunto: dígitos y signos). */
+.precio { font-family: var(--font-precio), var(--font-inter), system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 
-/* ====== Navbar clásica (si tu Navbar usa .navbar) ====== */
-.navbar{
-  background: rgb(var(--brand));
-  color: rgb(var(--brand-fg));
-  box-shadow: 0 1px 0 rgba(0,0,0,.06);
-}
-.navbar a{ color: rgb(var(--brand-fg)); opacity:.9; }
-.navbar a:hover{ opacity:1; text-decoration:underline; }
+/* Áreas táctiles de 44 px solo en pantallas táctiles. */
+@media (pointer: coarse) { a, button { min-height: 44px; min-width: 44px; } }
 
-/* ====== Navbar moderna (la que te pasé con <header className="site-header">) ====== */
-.site-header {
-  position: sticky; top: 0; z-index: 1000;
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
-  height: 56px;
-}
-.nav {
-  max-width: 1120px; margin-inline: auto;
-  padding-inline: 16px;
-  height: 56px; display: flex; align-items: center; justify-content: space-between;
-}
-.brand { display: flex; align-items: center; gap: 16px; }
-.brand-link { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; }
-.brand-logo { width: 28px; height: 28px; display: block; border-radius: 6px; }
-.brand-name { font-weight: 800; }
+/* Foco visible y consistente con el teclado. */
+:focus-visible { outline: 3px solid var(--sj-azul); outline-offset: 2px; }
 
-.nav-links { display: none; gap: 6px; }
-@media (min-width: 640px) { .nav-links { display: inline-flex; } }
-.nav-link {
-  color: var(--fg); text-decoration: none;
-  padding: 8px 12px; border-radius: 10px;
-}
-.nav-link:hover { background: color-mix(in srgb, var(--emerald) 12%, transparent); }
-
-.theme-btn {
-  background: var(--emerald); color: #fff; border: 0;
-  padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer;
-}
-.theme-btn:hover { filter: brightness(0.95); }
-.theme-btn:active { transform: scale(0.98); }
-
-/* ====== Contenedor ====== */
-.container { max-width: 1120px; margin-inline: auto; padding: 24px 16px; }
-#page { padding-top: 16px; }
-
-/* ====== Botón primario reutilizable ====== */
-.btn-primary{ background: rgb(var(--brand)); color: rgb(var(--brand-fg)); }
-.btn-primary:hover{ filter: brightness(0.95); }
-
-/* ====== Tablas “pro” ====== */
-.table { width:100%; font-size: .9rem; border-radius: 16px; overflow:hidden; border: 1px solid #e5e7eb; background:#fff; }
-.table thead th { text-align:left; background:#f3f4f6; position:sticky; top:0; z-index:1; }
-.table tbody tr:nth-child(odd){ background:#fcfcfd; }
-.table td, .table th { padding:10px 12px; border-bottom:1px solid #eef0f3; }
-.table tbody tr:hover{ background:#f1f5ff; }
-
-/* ====== Cards ====== */
-.card, .border.rounded-2xl{
-  background:#fff;
-  box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 1px rgba(16,24,40,.04);
-}
-
-/* ====== Inputs / Selects ====== */
-input[type="text"], input[type="number"], select, textarea{
-  border:1px solid #e5e7eb; border-radius:12px; padding:8px 12px; background:#fff;
-}
-input:focus, select:focus, textarea:focus{
-  outline:none;
-  border-color: rgb(var(--brand));
-  box-shadow: 0 0 0 3px rgba(var(--brand)/.20);
-}
-
-/* ====== Dark mode – contenedores y tablas ====== */
-html[data-theme="dark"] table,
-html[data-theme="dark"] table th,
-html[data-theme="dark"] table td,
-html[data-theme="dark"] .table,
-html[data-theme="dark"] .panel,
-html[data-theme="dark"] .box,
-html[data-theme="dark"] .container-white,
-html[data-theme="dark"] .table-container,
-html[data-theme="dark"] .content,
-html[data-theme="dark"] .report,
-html[data-theme="dark"] .reports,
-html[data-theme="dark"] .section,
-html[data-theme="dark"] .wrapper,
-html[data-theme="dark"] .card,
-html[data-theme="dark"] main.container,
-html[data-theme="dark"] #page {
-  background: var(--card) !important;
-  color: var(--fg) !important;
-  border-color: var(--border) !important;
-}
-
-/* Inputs en oscuro */
-html[data-theme="dark"] input,
-html[data-theme="dark"] select,
-html[data-theme="dark"] textarea {
-  background: #0f0f10 !important;
-  color: var(--fg) !important;
-  border: 1px solid var(--border) !important;
-}
-
-/* Botones en oscuro */
-html[data-theme="dark"] button {
-  color: var(--fg);
-  background-color: #1a1a1a;
-  border: 1px solid var(--border);
-}
-html[data-theme="dark"] button:hover { filter: brightness(1.06); }
-
-/* Day Picker (si lo usás) */
-html[data-theme="dark"] .rdp,
-html[data-theme="dark"] .rdp-months,
-html[data-theme="dark"] .rdp-month,
-html[data-theme="dark"] .rdp-table,
-html[data-theme="dark"] .rdp-caption,
-html[data-theme="dark"] .rdp-head,
-html[data-theme="dark"] .rdp-body {
-  background: var(--card) !important;
-  color: var(--fg) !important;
-}
-html[data-theme="dark"] .rdp-day:hover { background: #1f2937 !important; }
-html[data-theme="dark"] .rdp-day_selected,
-html[data-theme="dark"] .rdp-day_selected:focus-visible,
-html[data-theme="dark"] .rdp-day_selected:hover {
-  background: #3b82f6 !important; color: white !important;
-}
-
-/* Encabezados de tabla con contraste en oscuro */
-html[data-theme="dark"] thead th {
-  color: #e5e7eb !important; font-weight: 700 !important;
-}
-/* Forzar colores legibles en .card y tabla */
-html[data-theme="dark"] .card, html[data-theme="dark"] .card * {
-  color: var(--fg) !important;
-}
-
-/* ====== Input de cantidad del carrito (POS) — compacto ====== */
-input.pos-qty-input[type="number"] {
-  padding: 2px 2px;
+/* ====== Formularios ====== */
+input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="tel"], input[type="date"], input[type="datetime-local"], select, textarea {
+  border: 1px solid var(--sj-linea);
   border-radius: 6px;
-  color: var(--fg);
+  padding: 8px 10px;
   background: #fff;
-  -moz-appearance: textfield;
-  appearance: none;
+  color: var(--sj-tinta);
 }
-input.pos-qty-input[type="number"]::-webkit-outer-spin-button,
-input.pos-qty-input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--sj-azul);
+  box-shadow: 0 0 0 3px var(--sj-azul-claro);
 }
+input::placeholder, textarea::placeholder { color: var(--sj-gris-claro); }
+input[type="date"], input[type="datetime-local"] { box-sizing: border-box; min-width: 0; max-width: 100%; }
 
-/* ====== Fixes de clic ====== */
-.site-header { position: sticky; top: 0; z-index: 1000; }
-.site-header::before, .site-header::after { pointer-events: none !important; }
+/* ====== Componentes comunes (clases sj-*) ====== */
+.sj-panel { background: #fff; border: 1px solid var(--sj-linea); border-radius: 8px; }
+.sj-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--sj-linea); background: #fff; color: var(--sj-tinta); font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.sj-btn:hover { border-color: var(--sj-gris-claro); }
+.sj-btn:disabled { opacity: .55; cursor: not-allowed; }
+.sj-btn-prim { background: var(--sj-azul); border-color: var(--sj-azul); color: #fff; }
+.sj-btn-prim:hover { background: var(--sj-azul-osc); border-color: var(--sj-azul-osc); }
+.sj-btn-ok { background: var(--sj-exito); border-color: var(--sj-exito); color: #fff; }
+.sj-btn-peligro { color: var(--sj-error); }
+.sj-btn-peligro-lleno { background: var(--sj-error); border-color: var(--sj-error); color: #fff; }
+.sj-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sj-chip-ok { background: var(--sj-exito-bg); color: var(--sj-exito); }
+.sj-chip-aviso { background: var(--sj-aviso-bg); color: var(--sj-aviso); }
+.sj-chip-error { background: var(--sj-error-bg); color: var(--sj-error); }
+.sj-chip-offline { background: var(--sj-offline-bg); color: var(--sj-offline); }
+.sj-chip-info { background: var(--sj-azul-claro); color: var(--sj-azul); }
+.sj-chip-neutro { background: var(--sj-fondo); color: var(--sj-gris); }
+kbd, .sj-kbd { font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 5px; border-radius: 4px; border: 1px solid var(--sj-linea); border-bottom-width: 2px; background: #fff; color: var(--sj-gris); white-space: nowrap; }
+
+/* ====== Tablas ====== */
+.table, .sj-tabla { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+.table thead th, .sj-tabla thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--sj-gris); background: #FAFBFC; position: sticky; top: 0; z-index: 1; }
+.table td, .table th, .sj-tabla td, .sj-tabla th { padding: 9px 12px; border-bottom: 1px solid var(--sj-linea-suave); }
+.table tbody tr:hover, .sj-tabla tbody tr:hover { background: #F7F9FC; }
+
+/* ====== Tarjetas heredadas (analítica) ====== */
+.card, .border.rounded-2xl { background: #fff; }
+
+/* ====== Input de cantidad del carrito (POS) ====== */
+input.pos-qty-input[type="number"] { padding: 2px; border-radius: 0; border: 0; box-shadow: none; color: var(--sj-tinta); background: #fff; -moz-appearance: textfield; appearance: none; }
+input.pos-qty-input[type="number"]::-webkit-outer-spin-button,
+input.pos-qty-input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ====== Fixes de clic (se mantienen de la versión anterior) ====== */
 #page, main, .container, .content, .pos, form { position: relative; z-index: 10; }
 button { pointer-events: auto !important; position: relative; z-index: 20; }
 .overlay, .backdrop, .scrim { pointer-events: none !important; }
 .rdp { position: relative; z-index: 5; }
 .fixed, .sticky { pointer-events: auto; }
 
-/* Evitar opacidades fantasmas en oscuro */
-html[data-theme="dark"] * { opacity: 1 !important; }
-/* ==== FORZAR TEMA CLARO, PISAR TODO ==== */
-html { color-scheme: light !important; }
-:root{
-  --bg:#ffffff !important;
-  --card:#ffffff !important;
-  --fg:#111827 !important;
-  --muted:#6b7280 !important;
-  --border:#e5e7eb !important;
-}
-/* Si por algún motivo queda data-theme="dark", igual usamos claro */
-html[data-theme="dark"]{
-  --bg:#ffffff !important;
-  --card:#ffffff !important;
-  --fg:#111827 !important;
-  --muted:#6b7280 !important;
-  --border:#e5e7eb !important;
-  background: var(--bg) !important;
-}
-/* ===== Fix KPI móviles: números muy grandes en cards (reports) ===== */
-@media (max-width: 480px){
-  /* solo dentro de tarjetas */
+/* ====== KPIs grandes en móvil (se mantienen) ====== */
+@media (max-width: 480px) {
   .card .text-5xl, .card .text-4xl, .card .text-3xl,
-  .border.rounded-2xl .text-5xl, .border.rounded-2xl .text-4xl, .border.rounded-2xl .text-3xl{
-    font-size: clamp(20px, 6.3vw, 28px) !important;
-    line-height: 1.15 !important;
-    letter-spacing: -0.02em;
+  .border.rounded-2xl .text-5xl, .border.rounded-2xl .text-4xl, .border.rounded-2xl .text-3xl {
+    font-size: clamp(20px, 6.3vw, 28px) !important; line-height: 1.15 !important; overflow-wrap: anywhere;
   }
-  /* por si el número no entra, que pueda partirse sin romper */
-  .card .text-5xl, .card .text-4xl, .card .text-3xl{
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-  /* el contenedor del KPI que no colapse: columna clara */
-  .card, .border.rounded-2xl{
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-}
-/* ===== KPIs en Reportes (móvil): forzar tamaño y legibilidad ===== */
-@media (max-width: 480px){
-  .reports .stat-value,
-  .reports .kpi-value,
-  .reports .value,
-  .reports [data-kpi="value"],
-  .reports .text-5xl,
-  .reports .text-4xl,
-  .reports .text-3xl{
-    font-size: clamp(18px, 5.8vw, 26px) !important;
-    line-height: 1.2 !important;
-    letter-spacing: -0.02em;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-  }
-
-  /* El contenedor de cada KPI que no colapse y distribuya bien */
-  .reports .card,
-  .reports .stat,
-  .reports .kpi,
-  .reports .border.rounded-2xl{
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-}
-/* ===== Fallback global en móvil para textos muy grandes ===== */
-@media (max-width: 480px){
-  .text-5xl{ font-size: 2rem !important; line-height: 1.2 !important; }
-  .text-4xl{ font-size: 1.75rem !important; line-height: 1.22 !important; }
-  .text-3xl{ font-size: 1.5rem !important; line-height: 1.24 !important; }
+  .text-5xl { font-size: 2rem !important; line-height: 1.2 !important; }
+  .text-4xl { font-size: 1.75rem !important; line-height: 1.22 !important; }
+  .text-3xl { font-size: 1.5rem !important; line-height: 1.24 !important; }
 }
 
-/* ===== DayPicker: celdas más compactas en mobile (< md) ===== */
+/* ====== DayPicker compacto en móvil ====== */
 @media (max-width: 767px) {
-  .rdp-root {
-    --rdp-day-width: 36px;
-    --rdp-day-height: 36px;
-    --rdp-day_button-width: 34px;
-    --rdp-day_button-height: 34px;
-  }
+  .rdp-root { --rdp-day-width: 36px; --rdp-day-height: 36px; --rdp-day_button-width: 34px; --rdp-day_button-height: 34px; }
 }
 
-/* ===== Inputs de fecha: forzar box-border y sin overflow ===== */
-input[type="date"],
-input[type="datetime-local"] {
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

@@ -1,17 +1,18 @@
-﻿'use client'
+'use client'
 import React from 'react'
 
 type Props = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'success' | 'danger'
 }
 
-export default function Button({ variant='primary', className='', ...props }: Props) {
-  const base = 'px-4 py-2 rounded-xl text-sm font-medium transition'
+// Fase 5: botones del sistema visual (clases sj-btn en globals.css).
+export default function Button({ variant = 'primary', className = '', type = 'button', ...props }: Props) {
   const variants = {
-    primary: 'btn-primary border-none shadow-sm hover:scale-[0.99]',
-    secondary: 'border bg-white hover:bg-black/5',
-    ghost: 'hover:bg-black/5',
+    primary: 'sj-btn sj-btn-prim',
+    secondary: 'sj-btn',
+    ghost: 'sj-btn border-transparent bg-transparent',
+    success: 'sj-btn sj-btn-ok',
+    danger: 'sj-btn sj-btn-peligro',
   } as const
-  return <button className={`${base} ${variants[variant]} ${className}`} {...props} />
+  return <button type={type} className={`${variants[variant]} ${className}`} {...props} />
 }
-

@@ -2,8 +2,8 @@
 // Estrategias: CacheFirst para assets estáticos, NetworkFirst para páginas, NetworkOnly para API.
 
 const STATIC_CACHE = 'pos-static-v1';
-const PAGES_CACHE  = 'pos-pages-v3';
-const MEDIA_CACHE  = 'pos-media-v2';
+const PAGES_CACHE  = 'pos-pages-v4'; // fase 5: interfaz nueva
+const MEDIA_CACHE  = 'pos-media-v3'; // fase 5: logo liviano, sin fuente de íconos
 
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE, MEDIA_CACHE];
 

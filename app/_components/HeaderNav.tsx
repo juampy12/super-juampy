@@ -1,5 +1,6 @@
 'use client';
 
+import Icon from "@/app/_components/ui/Icon";
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -201,7 +202,7 @@ export default function HeaderNav() {
 
         {/* Logo */}
         <div className="sj-mobile-logo" style={{ display: 'flex', alignItems: 'center', marginRight: '12px' }}>
-          <img src='/logo-super-juampy-header.png' alt='Super Juampy' style={{ height: '38px', width: 'auto' }} />
+          <img src='/logo-header.png' alt='Super Juampy' style={{ height: '38px', width: 'auto' }} />
         </div>
 
         {/* Nav items — solo desktop */}
@@ -225,7 +226,7 @@ export default function HeaderNav() {
                     onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.12)')}
                     onMouseLeave={e => (e.currentTarget.style.background = active ? 'rgba(255,255,255,0.1)' : 'transparent')}
                   >
-                    <i className={`ti ${group.icon}`} style={{ fontSize: '15px' }} aria-hidden='true' />
+                    <Icon name={group.icon} size={15} />
                     {group.label}
                   </Link>
                 );
@@ -244,9 +245,9 @@ export default function HeaderNav() {
                       marginBottom: '-3px', whiteSpace: 'nowrap', cursor: 'pointer',
                     }}
                   >
-                    <i className={`ti ${group.icon}`} style={{ fontSize: '15px' }} aria-hidden='true' />
+                    <Icon name={group.icon} size={15} />
                     {group.label}
-                    <i className='ti ti-chevron-down' style={{ fontSize: '11px', opacity: 0.7, marginLeft: '2px' }} aria-hidden='true' />
+                    <Icon name="ti-chevron-down" size={11} />
                   </button>
                   {isOpen && (
                     <div style={{
@@ -270,7 +271,7 @@ export default function HeaderNav() {
                             onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.12)')}
                             onMouseLeave={e => (e.currentTarget.style.background = childActive ? 'rgba(255,255,255,0.15)' : 'transparent')}
                           >
-                            <i className={`ti ${child.icon}`} style={{ fontSize: '14px' }} aria-hidden='true' />
+                            <Icon name={child.icon} size={14} />
                             {child.label}
                           </Link>
                         );
@@ -294,7 +295,7 @@ export default function HeaderNav() {
                     background: active ? 'rgba(255,255,255,0.1)' : 'transparent',
                   }}
                 >
-                  <i className={`ti ${link.icon}`} style={{ fontSize: '15px' }} aria-hidden='true' />
+                  <Icon name={link.icon} size={15} />
                   {link.label}
                 </Link>
               );
@@ -310,7 +311,7 @@ export default function HeaderNav() {
               color: 'white', fontSize: '12px', padding: '4px 8px', borderRadius: '6px',
               display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap',
             }}>
-              <i className='ti ti-building-store' style={{ fontSize: '13px' }} aria-hidden='true' />
+              <Icon name="ti-building-store" size={13} />
               {storeName}
             </div>
           )}
@@ -321,7 +322,7 @@ export default function HeaderNav() {
               display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap',
               maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis',
             }}>
-              <i className='ti ti-user' style={{ fontSize: '13px', flexShrink: 0 }} aria-hidden='true' />
+              <Icon name="ti-user" size={13} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{empName}</span>
             </div>
           )}

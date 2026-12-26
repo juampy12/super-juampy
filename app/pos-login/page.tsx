@@ -74,7 +74,7 @@ export default function PosLoginPage() {
         alignItems: "center", gap: "4px",
       }}>
         <img
-          src="/logo-super-juampy-header.png"
+          src="/logo-header.png"
           alt="Super Juampy"
           style={{ height: "76px", width: "auto", objectFit: "contain" }}
         />
