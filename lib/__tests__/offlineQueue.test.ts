@@ -430,3 +430,17 @@ describe("cola offline: tope de errores 5xx (10 errores + 30 min)", () => {
     expect(q.firstServerErrorAt).toBeUndefined();
   });
 });
+
+describe("cola offline: hora real de cobro (fase 2.2b)", () => {
+  it("al sincronizar manda offline_sold_at = hora en que se cobró, además de offline_resync", async () => {
+    seedQueue([{ id: "A", queuedAt: Date.UTC(2026, 11, 26, 13, 15, 0) }]);
+    const run = syncQueue();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    const body = pending[0].body as unknown as Record<string, unknown>;
+    expect(body.offline_resync).toBe(true);
+    expect(body.offline_sold_at).toBe("2026-12-26T13:15:00.000Z");
+    expect(body.idempotency_key).toBe("key-A");
+    await respond(0, jsonResponse(200, { ok: true }));
+    expect(await run).toEqual({ synced: 1, failed: 0, review: 0 });
+  });
+});

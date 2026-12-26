@@ -213,6 +213,20 @@ export async function GET(req: Request) {
     if (mismatch) return mismatch;
     if (!registerId || !UUID_RE.test(registerId)) return bad("register_id inválido");
 
+    // Consulta liviana para el aviso del POS: solo si la caja tiene un turno abierto.
+    if (view === "status") {
+      const { data: st, error: stErr } = await run<{ id: string }[]>(supabaseAdmin
+        .from("cash_shifts")
+        .select("id")
+        .eq("register_id", registerId)
+        .eq("status", "open")
+        .is("closed_at", null)
+        .not("opened_by", "is", null)
+        .limit(1));
+      if (stErr) throw toError(stErr);
+      return NextResponse.json({ register_id: registerId, open: (st ?? []).length > 0 });
+    }
+
     type PublicShift = Pick<ShiftRow, "id" | "register_id" | "store_id" | "opened_by" | "opened_at" | "opening_cash" | "status" | "business_date" | "previous_shift_id">;
     const { data: openRows, error: openErr } = await run<PublicShift[]>(supabaseAdmin
       .from("cash_shifts")
@@ -355,6 +369,8 @@ export async function POST(req: Request) {
     if (other) return other;
 
     if (action === "movement") {
+      // Antes de pedir el PIN del supervisor: con el turno cerrado no hay movimientos.
+      if (shift.status !== "open" || shift.closed_at) return bad("el turno ya está cerrado", 409);
       const kind = body.kind === "retiro" || body.kind === "ingreso" ? body.kind : null;
       if (!kind) return bad("Tipo de movimiento inválido");
       const amount = parseMoneyInput(body.amount);
@@ -363,10 +379,12 @@ export async function POST(req: Request) {
       if (reason.length < 3) return bad("Indicá el motivo (mínimo 3 letras)");
       if (reason.length > 200) return bad("El motivo no puede superar 200 caracteres");
 
-      // Un retiro de efectivo de un cajero requiere autorización del supervisor.
+      // Fase 2.2b: retiros e ingresos requieren autorización del supervisor (la
+      // base también lo exige: cash_movement_add rechaza un movimiento sin supervisor).
       let authorizedBy: string | null = isSupervisor(session) ? session.employee_id : null;
-      if (kind === "retiro" && !isSupervisor(session)) {
-        const auth = await verifySupervisorPin(req, body.supervisor_code, body.supervisor_pin, "Un retiro de efectivo");
+      if (!isSupervisor(session)) {
+        const label = kind === "retiro" ? "Un retiro de efectivo" : "Un ingreso de efectivo";
+        const auth = await verifySupervisorPin(req, body.supervisor_code, body.supervisor_pin, label);
         if (!auth.ok) return bad(auth.error, auth.status);
         authorizedBy = auth.supervisor.id;
       }

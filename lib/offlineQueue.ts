@@ -275,7 +275,14 @@ async function runSync(): Promise<SyncResult> {
           // (oferta vencida, etc.) entre que se cobró en el local y este
           // reintento — tolera un faltante acotado en vez de rechazar y
           // perder la venta ya cobrada.
-          body: JSON.stringify({ ...sale.payload, offline_resync: true }),
+          // offline_sold_at (fase 2.2b): hora real en que se cobró, para que la
+          // venta cuente en el turno de caja en que entró la plata y no en el
+          // del momento de sincronizar. El server la acota (hasta 7 días antes).
+          body: JSON.stringify({
+            ...sale.payload,
+            offline_resync: true,
+            offline_sold_at: new Date(sale.queuedAt).toISOString(),
+          }),
         },
         SYNC_TIMEOUT_MS,
       );

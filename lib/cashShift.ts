@@ -48,6 +48,10 @@ const ERROR_STATUS: Record<string, number> = {
   conteo_invalido: 400,
   lote_invalido: 400,
   no_supervisor: 403,
+  falta_supervisor: 403,
+  umbral_invalido: 400,
+  sucursal_invalida: 400,
+  turno_protegido: 409,
 };
 
 export function mapShiftRpcError(error: unknown): { status: number; message: string } {

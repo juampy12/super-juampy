@@ -144,12 +144,46 @@ describe("/api/cash-shifts — retiros", () => {
     expect(state.rpcCalls.find((c) => c.fn === "cash_movement_add")?.args).toMatchObject({ p_amount: 1500, p_authorized_by: "e-sup", p_employee_id: "e-caj" });
   });
 
-  it("ingreso extraordinario de un cajero: no requiere supervisor", async () => {
+  it("fase 2.2b: un ingreso extraordinario de un cajero también requiere supervisor", async () => {
     state.session = cashier;
     state.shift = openShift;
     const res = await POST(post({ action: "movement", shift_id: SHIFT, kind: "ingreso", amount: 2000, reason: "cambio" }));
+    expect(res.status).toBe(403);
+    expect(state.rpcCalls.find((c) => c.fn === "cash_movement_add")).toBeUndefined();
+  });
+
+  it("ingreso con supervisor válido: queda registrado quién autorizó", async () => {
+    state.session = cashier;
+    state.shift = openShift;
+    state.verifyResult = [{ employee_id: "e-sup", role: "supervisor", name: "Sup" }];
+    const res = await POST(post({ action: "movement", shift_id: SHIFT, kind: "ingreso", amount: 2000, reason: "cambio", supervisor_code: "900", supervisor_pin: "1234" }));
     expect(res.status).toBe(200);
-    expect(state.rpcCalls.map((c) => c.fn)).toEqual(["cash_movement_add"]);
+    expect(state.rpcCalls.find((c) => c.fn === "cash_movement_add")?.args).toMatchObject({ p_kind: "ingreso", p_authorized_by: "e-sup" });
+  });
+
+  it("si la base rechaza el movimiento sin supervisor, la API responde 403", async () => {
+    state.session = supervisor;
+    state.shift = openShift;
+    state.rpcError = { message: "falta_supervisor: los retiros e ingresos de efectivo requieren autorización de un supervisor" };
+    const res = await POST(post({ action: "movement", shift_id: SHIFT, kind: "ingreso", amount: 10, reason: "cambio" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("estado liviano para el aviso del POS: cajero solo su caja", async () => {
+    state.session = cashier;
+    expect((await GET(new Request(`http://local/api/cash-shifts?view=status&register_id=${REG2}`))).status).toBe(403);
+    state.shift = openShift;
+    const ok = await GET(new Request(`http://local/api/cash-shifts?view=status&register_id=${REG1}`));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ register_id: REG1, open: true });
+  });
+
+  it("turno cerrado: 409 antes de pedir el PIN (no gasta intentos)", async () => {
+    state.session = cashier;
+    state.shift = { ...openShift, status: "closed", closed_at: "2026-12-26T10:00:00Z" };
+    const res = await POST(post({ action: "movement", shift_id: SHIFT, kind: "retiro", amount: 100, reason: "tarde", supervisor_code: "900", supervisor_pin: "1" }));
+    expect(res.status).toBe(409);
+    expect(state.rpcCalls).toHaveLength(0);
   });
 
   it("motivo y tipo obligatorios", async () => {

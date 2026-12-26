@@ -50,19 +50,6 @@ function isUuid(v: string) {
   );
 }
 
-// dateParam: "YYYY-MM-DD" (día en Argentina)
-// AR es UTC-03:00 fijo → AR 00:00 = UTC 03:00
-function argentinaDayToUtcRange(dateParam: string) {
-  // start exclusive/inclusive: >= startUtc && < endUtc
-  const startUtcIso = `${dateParam}T03:00:00.000Z`;
-
-  const d = new Date(`${dateParam}T00:00:00.000Z`); // referencia estable
-  d.setUTCDate(d.getUTCDate() + 1);
-  const nextDay = d.toISOString().slice(0, 10);
-  const endUtcIso = `${nextDay}T03:00:00.000Z`;
-
-  return { startUtcIso, endUtcIso };
-}
 
 function formatHourKeyAR(ts: string) {
   const dt = new Date(ts);
@@ -127,28 +114,22 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const { startUtcIso, endUtcIso } = argentinaDayToUtcRange(dateParam);
-
-    // 1) Ventas confirmadas + anuladas por sucursal + rango del día Argentina
+    // 1) Ventas confirmadas + anuladas de la sucursal en el día operativo
     //    Las anuladas se incluyen solo para el detalle de tickets; los acumuladores
     //    (totales, métodos, hourly) siguen sumando exclusivamente las confirmadas.
     // M6: paginado con orden estable (created_at + id); antes una sola
     // consulta se cortaba en 1.000 filas y la pantalla no coincidía con el cierre.
     let rows: SaleRow[];
     try {
-      rows = await fetchAllPages<SaleRow>(() => {
-        let q = supabaseAdmin
-          .from("sales")
-          .select("id, created_at, total, store_id, status, payment, register_id")
+      rows = await fetchAllPages<SaleRow>(() =>
+        supabaseAdmin
+          // Fase 2.2b: día operativo, igual que el cierre (computeClosureTotals).
+          .rpc("sales_for_business_day", { p_date: dateParam, p_store_id: storeId, p_register_id: registerId ?? null })
           .in("status", ["confirmed", "anulada"])
-          .eq("store_id", storeId)
-          .gte("created_at", startUtcIso)
-          .lt("created_at", endUtcIso)
+          .select("id, created_at, total, store_id, status, payment, register_id")
           .order("created_at", { ascending: true })
-          .order("id", { ascending: true });
-        if (registerId) q = q.eq("register_id", registerId);
-        return q;
-      });
+          .order("id", { ascending: true })
+      );
     } catch (error) {
       console.error("Supabase error /api/cash-closure:", error);
       throw error;

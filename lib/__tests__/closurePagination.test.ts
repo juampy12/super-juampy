@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-explicit-any --
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-explicit-any --
    Doble mínimo del query builder de Supabase para probar la paginación sin red. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   ranges: [] as Array<[number, number]>,
   orders: [] as string[],
   maxRows: 1000, // igual que el tope por defecto de PostgREST en Supabase
+  rpcCalls: [] as Array<{ fn: string; args: any }>,
 }));
 
 vi.mock("@/lib/supabaseAdmin", () => {
@@ -26,7 +27,12 @@ vi.mock("@/lib/supabaseAdmin", () => {
     };
     return q;
   };
-  return { supabaseAdmin: { from: builder } };
+  return {
+    supabaseAdmin: {
+      from: builder,
+      rpc: (fn: string, args: any) => { state.rpcCalls.push({ fn, args }); return builder(); },
+    },
+  };
 });
 
 import { fetchAllPages } from "../fetchAllRows";
@@ -80,6 +86,14 @@ describe("M6 — computeClosureTotals con más de 1.000 ventas", () => {
     expect(t.total_tickets).toBe(2500);
     expect(t.total_sales).toBe(250000);
     expect(t.total_cash).toBe(250000); // neto de vuelto
+  });
+
+  it("fase 2.2b: el cierre usa el día operativo (sales_for_business_day) de la sucursal y la caja", async () => {
+    state.rows = makeSales(3);
+    state.rpcCalls = [];
+    await computeClosureTotals("store", "2026-12-21", "reg");
+    expect(state.rpcCalls.length).toBeGreaterThan(0);
+    expect(state.rpcCalls[0]).toEqual({ fn: "sales_for_business_day", args: { p_date: "2026-12-21", p_store_id: "store", p_register_id: "reg" } });
   });
 
   it("ordena de forma estable (created_at + id) para no pisar páginas", async () => {

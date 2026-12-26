@@ -284,6 +284,14 @@ async function findExistingSale(idempotencyKey: string): Promise<string | null> 
   return (data as { id?: string } | null)?.id ?? null;
 }
 
+/** Hora de cobro de una venta offline (ISO); null si no es una fecha válida. */
+function parseOfflineSoldAt(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 40) return null;
+  const t = Date.parse(v);
+  if (!Number.isFinite(t)) return null;
+  return new Date(t).toISOString();
+}
+
 export async function POST(req: Request) {
   const session = await getSessionFromRequest(req);
   if (!session) return unauthorized();
@@ -613,6 +621,20 @@ export async function POST(req: Request) {
     // seguridad extra: si por algún motivo no se guardó register_id en sales, lo aseguramos
     if (saleId && register_id) {
       await supabaseAdmin.from("sales").update({ register_id }).eq("id", saleId);
+    }
+
+    // Fase 2.2b: venta offline sincronizada → se guarda la hora real de cobro
+    // para asignarla al turno de caja correcto. La base la acota (no más de 7
+    // días antes de sincronizar ni en el futuro); fuera de rango se ignora y la
+    // venta queda con la hora de sincronización. No afecta la venta ya guardada.
+    const offlineSoldAt = offlineResync ? parseOfflineSoldAt((body as { offline_sold_at?: unknown }).offline_sold_at) : null;
+    if (saleId && offlineSoldAt) {
+      const { error: soldAtError } = await supabaseAdmin
+        .from("sales")
+        .update({ offline_sold_at: offlineSoldAt })
+        .eq("id", saleId)
+        .is("offline_sold_at", null);
+      if (soldAtError) console.warn("offline_sold_at ignorado:", soldAtError.message);
     }
 
     return NextResponse.json({ ok: true, saleId });
