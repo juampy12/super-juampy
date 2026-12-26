@@ -510,7 +510,7 @@ export default function CajaPage() {
                     <button key={t} type="button" onClick={() => setMovReason(t)} className="rounded-full border bg-white px-3 py-1 text-xs">{t}</button>
                   ))}
                 </div>
-                {movKind === "retiro" && !isSupervisor && (
+                {!isSupervisor && (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="text-sm"><span className="mb-1 block font-medium text-neutral-700">Código supervisor</span>
                       <input className="w-full rounded-xl border px-3 py-3" value={supCode} onChange={(e) => setSupCode(e.target.value)} autoComplete="off" />

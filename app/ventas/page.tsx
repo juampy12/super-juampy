@@ -10,6 +10,7 @@ import { isMobileViewport, isStandalonePwa } from "@/lib/useIsMobile";
 import { addToQueue, getFailedQueue, retryFailedSale, discardFailedSale, type FailedSale } from "@/lib/offlineQueue";
 import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCache, getCacheSavedAt } from "@/lib/productCache";
 import { useOnlineSync } from "@/lib/useOnlineSync";
+import CashShiftBanner from "@/app/_components/CashShiftBanner";
 import { getHolds, saveHold, removeHold, toHoldItem, fromHoldItem, type Hold } from "@/app/ventas/lib/hold";
 import { collectRemovedLines, restoreRemovedLines, type RemovedLine } from "@/app/ventas/lib/cartUndo";
 import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
@@ -1682,6 +1683,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
   // =========================
   return (
     <div className="mx-auto max-w-6xl p-3 sm:p-4">
+      <CashShiftBanner registerId={selectedRegisterId} isOnline={isOnline} />
       {weightModal && (
         <WeightModal
           productName={weightModal.productName}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { getPosEmployee } from "@/lib/posSession";
 import { STORES as ALL_STORES } from "@/lib/stores";
+import RiskThresholds from "./RiskThresholds";
 
 // Fase 2.2 — Revisión de turnos de caja (supervisor): diferencias, conciliación
 // electrónica, cierre administrativo de turnos abiertos y auditoría.
@@ -198,6 +199,8 @@ export default function TurnosPage() {
           </div>
         ))}
       </div>
+
+      <RiskThresholds />
 
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} /> Solo abiertos o por revisar
