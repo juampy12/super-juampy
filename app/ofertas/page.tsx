@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -354,7 +355,7 @@ export default function OfertasPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Buscar y elegir producto */}
-        <div className="border rounded-xl p-4 bg-white/5">
+        <div className="border rounded-md p-4 bg-white/5">
           <div className="font-semibold mb-3">Buscar producto</div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -367,7 +368,7 @@ export default function OfertasPage() {
               }}
             />
             <button
-              className="rounded-lg bg-black px-4 py-2 text-white hover:bg-black/80 disabled:opacity-60 sm:w-auto"
+              className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-white hover:bg-black/80 disabled:opacity-60 sm:w-auto"
               onClick={searchProducts}
               disabled={loading || !storeId}
             >
@@ -402,8 +403,8 @@ export default function OfertasPage() {
                   >
                     <div className="font-medium">{p.name}</div>
                     <div className="text-xs opacity-80">
-                      SKU {p.sku} · Stock {Number(p.stock)} · Normal $
-                      {Number(p.price).toFixed(2)}
+                      SKU {p.sku} · Stock {Number(p.stock)} · Normal{" "}
+                      {formatARS(Number(p.price))}
                       {p.has_offer ? (
                         p.offer_type === "nxm" && p.qty_buy && p.qty_pay ? (
                           <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-purple-100 text-purple-800 font-semibold">
@@ -414,8 +415,8 @@ export default function OfertasPage() {
                             2DA -{p.offer_value}%
                           </span>
                         ) : (
-                          <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-green-100 text-green-800">
-                            OFERTA ${Number(p.effective_price).toFixed(2)}
+                          <span className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs bg-[#E6F4EA] text-[#1E7D3A]">
+                            OFERTA {formatARS(Number(p.effective_price))}
                           </span>
                         )
                       ) : null}
@@ -428,7 +429,7 @@ export default function OfertasPage() {
         </div>
 
         {/* Crear oferta */}
-        <div className="border rounded-xl p-4 bg-white/5">
+        <div className="border rounded-md p-4 bg-white/5">
           <div className="font-semibold mb-3">Crear oferta</div>
 
           <div className="text-sm mb-3">
@@ -458,7 +459,7 @@ export default function OfertasPage() {
               <label className="text-sm">
                 Llevá / Pagá
                 {selected?.is_weighted && (
-                  <span className="mt-1 block text-xs text-red-600">
+                  <span className="mt-1 block text-xs text-[#9F1239]">
                     Este producto es pesable: las ofertas NxM no están disponibles.
                   </span>
                 )}
@@ -470,7 +471,7 @@ export default function OfertasPage() {
                       onClick={() => { setQtyBuy(s.qty_buy); setQtyPay(s.qty_pay); }}
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         qtyBuy === s.qty_buy && qtyPay === s.qty_pay
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                          ? "border-emerald-600 bg-[#E6F4EA] text-[#1E7D3A]"
                           : "hover:bg-black/5"
                       }`}
                     >
@@ -499,11 +500,11 @@ export default function OfertasPage() {
                   <span className="text-xs opacity-70">paga</span>
                 </div>
                 {selected && qtyBuy > qtyPay && qtyPay >= 1 && (
-                  <span className="text-xs text-emerald-600 mt-1 block">
-                    Ej: {qtyBuy} unidades a ${Number(selected.price).toFixed(2)} c/u → pagás{" "}
-                    {qtyPay} × ${Number(selected.price).toFixed(2)} = $
-                    {(qtyPay * Number(selected.price)).toFixed(2)} (antes $
-                    {(qtyBuy * Number(selected.price)).toFixed(2)})
+                  <span className="text-xs text-[#1E7D3A] mt-1 block">
+                    Ej: {qtyBuy} unidades a {formatARS(Number(selected.price))} c/u → pagás{" "}
+                    {qtyPay} × {formatARS(Number(selected.price))} ={" "}
+                    {formatARS((qtyPay * Number(selected.price)))} (antes{" "}
+                    {formatARS((qtyBuy * Number(selected.price)))})
                   </span>
                 )}
               </label>
@@ -511,7 +512,7 @@ export default function OfertasPage() {
               <label className="text-sm">
                 Descuento en la 2da unidad
                 {selected?.is_weighted && (
-                  <span className="mt-1 block text-xs text-red-600">
+                  <span className="mt-1 block text-xs text-[#9F1239]">
                     Este producto es pesable: esta promo no está disponible.
                   </span>
                 )}
@@ -523,7 +524,7 @@ export default function OfertasPage() {
                       onClick={() => setValue(pct)}
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         value === pct
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                          ? "border-emerald-600 bg-[#E6F4EA] text-[#1E7D3A]"
                           : "hover:bg-black/5"
                       }`}
                     >
@@ -544,12 +545,12 @@ export default function OfertasPage() {
                   <span className="text-xs opacity-70">% de descuento en la 2da unidad</span>
                 </div>
                 {selected && value > 0 && value < 100 && (
-                  <span className="text-xs text-emerald-600 mt-1 block">
-                    Ej: 2 unidades a ${Number(selected.price).toFixed(2)} c/u → pagás $
-                    {Number(selected.price).toFixed(2)} + $
-                    {(Number(selected.price) * (1 - value / 100)).toFixed(2)} = $
-                    {(Number(selected.price) * (1 + (1 - value / 100))).toFixed(2)} (antes $
-                    {(Number(selected.price) * 2).toFixed(2)})
+                  <span className="text-xs text-[#1E7D3A] mt-1 block">
+                    Ej: 2 unidades a {formatARS(Number(selected.price))} c/u → pagás{" "}
+                    {formatARS(Number(selected.price))} +{" "}
+                    {formatARS((Number(selected.price) * (1 - value / 100)))} ={" "}
+                    {formatARS((Number(selected.price) * (1 + (1 - value / 100))))} (antes{" "}
+                    {formatARS((Number(selected.price) * 2))})
                   </span>
                 )}
               </label>
@@ -564,10 +565,10 @@ export default function OfertasPage() {
                   placeholder={type === "fixed_price" ? "Ej: 2999" : "Ej: 20"}
                 />
                 {selected && value > 0 && (
-                  <span className="text-xs text-emerald-600 mt-1 block">
+                  <span className="text-xs text-[#1E7D3A] mt-1 block">
                     {type === "fixed_price"
-                      ? `Precio normal $${Number(selected.price).toFixed(2)} → oferta $${Number(value).toFixed(2)}`
-                      : `Precio normal $${Number(selected.price).toFixed(2)} → oferta $${(Number(selected.price) * (1 - value / 100)).toFixed(2)} (-${value}%)`
+                      ? `Precio normal ${formatARS(Number(selected.price))} → oferta ${formatARS(Number(value))}`
+                      : `Precio normal ${formatARS(Number(selected.price))} → oferta ${formatARS((Number(selected.price) * (1 - value / 100)))} (-${value}%)`
                     }
                   </span>
                 )}
@@ -596,7 +597,7 @@ export default function OfertasPage() {
           </div>
 
           <button
-            className="mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="mt-4 px-4 py-2 rounded-lg bg-[#1E7D3A] text-white hover:bg-[#186A31] disabled:opacity-60"
             onClick={createOffer}
             disabled={loading || !selected}
           >
@@ -634,7 +635,7 @@ export default function OfertasPage() {
                         </div>
 
                         <button
-                          className="rounded-lg bg-red-600 px-3 py-2 text-white hover:bg-red-700 disabled:opacity-60 sm:py-1.5"
+                          className="rounded-lg bg-[#9F1239] px-3 py-2 text-white hover:bg-[#7F0E2E] disabled:opacity-60 sm:py-1.5"
                           onClick={() => deactivateOffer(o.id)}
                           disabled={loading}
                         >

@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/app/_components/ui/Icon";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -180,13 +181,13 @@ export default function StockBajoPage() {
 
   return (
     <div className="space-y-4 overflow-x-hidden p-4 sm:p-6">
-      <div className="flex flex-col gap-4 rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-3xl border border-[#DADDE2] bg-white p-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-3">
           <h1 className="text-2xl font-semibold">Stock bajo</h1>
-          <p className="text-sm text-neutral-600 max-w-2xl">
+          <p className="text-sm text-[#5B6470] max-w-2xl">
             Detectá faltantes vs mínimo por sucursal y armá pedido rápido.
           </p>
-          <p className="text-xs text-neutral-500 mt-1">
+          <p className="text-xs text-[#5B6470] mt-1">
             Nota: acá se muestran <b>solo productos activos</b> (desactivados quedan ocultos).
           </p>
         </div>
@@ -196,7 +197,7 @@ export default function StockBajoPage() {
           {roleReady && isSupervisor && (
             <Link
               href="/minimos"
-              className="rounded-2xl border border-neutral-300 bg-white px-4 py-2 text-sm hover:bg-neutral-50"
+              className="rounded-lg border border-[#DADDE2] bg-white px-4 py-2 text-sm hover:bg-[#F7F8FA]"
               title="Configurar mínimos por producto y sucursal"
             >
               Configurar mínimos
@@ -204,7 +205,7 @@ export default function StockBajoPage() {
           )}
 
           <button
-            className="rounded-2xl border border-neutral-300 bg-white px-4 py-2 text-sm hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg border border-[#DADDE2] bg-white px-4 py-2 text-sm hover:bg-[#F7F8FA] disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => void copyList()}
             disabled={loading || sortedRows.length === 0}
             title="Copia la lista para enviar por WhatsApp"
@@ -213,7 +214,7 @@ export default function StockBajoPage() {
           </button>
 
           <button
-            className="rounded-2xl bg-black px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => void refresh()}
             disabled={loading}
           >
@@ -223,11 +224,11 @@ export default function StockBajoPage() {
       </div>
 
       {/* Filtros */}
-      <div className="grid gap-3 rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm lg:grid-cols-[minmax(220px,280px)_minmax(320px,360px)_minmax(180px,220px)_minmax(240px,320px)] lg:items-end">
+      <div className="grid gap-3 rounded-3xl border border-[#DADDE2] bg-white p-4 lg:grid-cols-[minmax(220px,280px)_minmax(320px,360px)_minmax(180px,220px)_minmax(240px,320px)] lg:items-end">
         <div className="space-y-2">
-          <div className="text-sm font-medium text-neutral-700">Sucursal</div>
+          <div className="text-sm font-medium text-[#3B424B]">Sucursal</div>
           <select
-            className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
             value={selectedStoreId}
             onChange={(e) => setSelectedStoreId(e.target.value)}
           >
@@ -240,9 +241,9 @@ export default function StockBajoPage() {
         </div>
 
         <div className="space-y-2">
-          <div className="text-sm font-medium text-neutral-700">Buscar</div>
+          <div className="text-sm font-medium text-[#3B424B]">Buscar</div>
           <input
-            className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-black focus:ring-2 focus:ring-black/10"
+            className="w-full rounded-lg border border-[#DADDE2] bg-white px-3 py-2 text-sm focus:border-[#1A5FA8] focus:ring-2 focus:ring-black/10"
             placeholder="Nombre o SKU"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -252,7 +253,7 @@ export default function StockBajoPage() {
           />
         </div>
 
-        <label className="flex items-center gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm">
+        <label className="flex items-center gap-2 rounded-lg border border-[#DADDE2] bg-[#F7F8FA] px-3 py-2 text-sm">
           <input
             type="checkbox"
             checked={onlyMissing}
@@ -262,34 +263,34 @@ export default function StockBajoPage() {
         </label>
 
         <div className="ml-auto grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-3xl border border-neutral-200 bg-white px-5 py-5 shadow-sm">
-            <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Items</div>
+          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Items</div>
             <div className="mt-2 text-3xl font-semibold text-black">{sortedRows.length}</div>
           </div>
-          <div className="rounded-3xl border border-neutral-200 bg-white px-5 py-5 shadow-sm">
-            <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Faltante total</div>
+          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Faltante total</div>
             <div className="mt-2 text-3xl font-semibold text-black">{Number(totalMissing).toFixed(0)}</div>
           </div>
-          <div className="rounded-3xl border border-neutral-200 bg-white px-5 py-5 shadow-sm">
-            <div className="text-xs uppercase tracking-[0.18em] text-neutral-500">Valor faltante</div>
+          <div className="rounded-3xl border border-[#DADDE2] bg-white px-5 py-5">
+            <div className="text-xs uppercase tracking-[0.18em] text-[#5B6470]">Valor faltante</div>
             <div className="mt-2 text-3xl font-semibold text-black">{money.format(totalValue)}</div>
           </div>
         </div>
       </div>
 
       {/* Tabla */}
-      <div className="border rounded-xl bg-white overflow-hidden">
+      <div className="border rounded-md bg-white overflow-hidden">
         {sortedRows.length === 0 ? (
-          <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-neutral-300 bg-neutral-50 px-6 py-10 text-center text-sm text-neutral-600">
-            <div className="text-3xl">📦</div>
-            <div className="max-w-xl text-base font-medium text-neutral-800">
+          <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-[#DADDE2] bg-[#F7F8FA] px-6 py-10 text-center text-sm text-[#5B6470]">
+            <Icon name="package" size={30} className="text-[#68707C]" />
+            <div className="max-w-xl text-base font-medium text-[#1F2328]">
               {rows.length > 0 && onlyMissing
                 ? `Hay ${rows.length} producto${rows.length === 1 ? "" : "s"} con mínimo configurado, pero ninguno está bajo el mínimo todavía.`
                 : onlyMissing
                 ? "No hay faltantes vs mínimo para esta sucursal."
                 : "Sin datos (o no configuraste mínimos)."}
             </div>
-            <div className="text-sm text-neutral-500">
+            <div className="text-sm text-[#5B6470]">
               {rows.length > 0 && onlyMissing
                 ? "Desactivá «Solo faltantes» para verlos todos igualmente."
                 : "Probá cambiar de sucursal o desactivar «Solo faltantes» para explorar más productos."}
@@ -352,11 +353,11 @@ export default function StockBajoPage() {
 
                   const badge =
                     miss > 0 ? (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full border border-red-200 bg-red-50 text-red-700">
-                        ⚠ Stock bajo
+                      <span className="text-[11px] px-2 py-0.5 rounded-full border border-[#F3B8C9] bg-[#FCE8EE] text-[#9F1239]">
+                        Stock bajo
                       </span>
                     ) : (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full border border-green-200 bg-green-50 text-green-700">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full border border-[#B9DFC4] bg-[#E6F4EA] text-[#1E7D3A]">
                         OK
                       </span>
                     );
@@ -372,14 +373,14 @@ export default function StockBajoPage() {
                             <div className="font-medium truncate" title={r.name}>
                               {r.name}
                             </div>
-                            <div className="mt-1 h-2 w-48 bg-neutral-100 rounded-full overflow-hidden">
+                            <div className="mt-1 h-2 w-48 bg-[#F3F4F6] rounded-full overflow-hidden">
                               <div
-                                className="h-2 bg-black"
+                                className="h-2 bg-[#1A5FA8]"
                                 style={{ width: `${Math.round(ratio * 100)}%` }}
                                 title={`${Math.round(ratio * 100)}% del mínimo`}
                               />
                             </div>
-                            <div className="text-[11px] text-neutral-500 mt-1">
+                            <div className="text-[11px] text-[#5B6470] mt-1">
                               {Math.round(ratio * 100)}% del mínimo
                             </div>
                           </div>
@@ -395,7 +396,7 @@ export default function StockBajoPage() {
                       <td
                         className={[
                           "py-2 px-3 text-right font-semibold",
-                          miss > 0 ? "text-red-700" : "text-neutral-700",
+                          miss > 0 ? "text-[#9F1239]" : "text-[#3B424B]",
                         ].join(" ")}
                       >
                         {miss.toFixed(2)}
@@ -413,7 +414,7 @@ export default function StockBajoPage() {
         )}
       </div>
 
-      <div className="text-xs text-neutral-500">
+      <div className="text-xs text-[#5B6470]">
         Nota: para que aparezcan alertas, primero tenés que configurar “mínimo” por producto y sucursal.
         {roleReady && isSupervisor && (
           <>

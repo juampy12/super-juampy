@@ -188,7 +188,7 @@ useEffect(() => {
         setMinOrig((prev) => ({ ...prev, [id]: String(n) }));
       }
 
-      setMsg(`✅ Guardado OK (${dirtyIdsOnPage.length} cambios).`);
+      setMsg(`Guardado (${dirtyIdsOnPage.length} cambios).`);
     } finally {
       setSaving(false);
     }
@@ -200,11 +200,11 @@ useEffect(() => {
   return (
     <div className="space-y-4 overflow-x-hidden p-4 sm:p-6">
       <div className="space-y-3">
-        <Link href="/stock-bajo" className="inline-block text-sm text-gray-600 underline">
+        <Link href="/stock-bajo" className="inline-block text-sm text-[#5B6470] underline">
           ← Volver a stock bajo
         </Link>
         <h1 className="text-2xl font-semibold">Stock mínimo</h1>
-        <p className="text-sm text-neutral-600">
+        <p className="text-sm text-[#5B6470]">
           Configurá el mínimo por producto y sucursal para que aparezca en “Stock bajo”.
         </p>
       </div>
@@ -240,7 +240,7 @@ useEffect(() => {
 
         <button
           onClick={onSearch}
-          className="px-4 py-2 rounded bg-black text-white disabled:opacity-60"
+          className="px-4 py-2 rounded bg-[#1A5FA8] text-white disabled:opacity-60"
           disabled={loading || !storeId}
         >
           {loading ? "Buscando..." : "Buscar"}
@@ -270,7 +270,7 @@ useEffect(() => {
           </button>
 
           <button
-            className="ml-2 px-4 py-2 rounded bg-emerald-600 text-white disabled:opacity-60"
+            className="ml-2 px-4 py-2 rounded bg-[#1E7D3A] text-white disabled:opacity-60"
             onClick={() => void saveAllChanges()}
             disabled={saving || dirtyIdsOnPage.length === 0}
             title="Guarda todos los cambios de esta página"
@@ -289,11 +289,11 @@ useEffect(() => {
         </div>
       </div>
 
-      {msg && <div className="text-sm text-neutral-700">{msg}</div>}
+      {msg && <div className="text-sm text-[#3B424B]">{msg}</div>}
 
       <div className="border rounded overflow-hidden bg-white">
         {rows.length === 0 ? (
-          <div className="p-4 text-sm text-neutral-600">Sin resultados.</div>
+          <div className="p-4 text-sm text-[#5B6470]">Sin resultados.</div>
         ) : (
           <div className="overflow-auto" style={{ maxHeight: "70vh" }}>
             <table className="min-w-full text-sm">
@@ -310,14 +310,14 @@ useEffect(() => {
                   const o = (minOrig[p.id] ?? "").trim();
                   const changed = v.replace(",", ".") !== o.replace(",", ".");
                   return (
-                    <tr key={p.id} className={`border-b last:border-0 ${changed ? "bg-yellow-50" : ""}`}>
+                    <tr key={p.id} className={`border-b last:border-0 ${changed ? "bg-[#FFF1D6]" : ""}`}>
                       <td className="py-2 px-3">
                         <div className="font-medium">{p.name}</div>
                       </td>
                       <td className="py-2 px-3">{p.sku ?? "-"}</td>
                       <td className="py-2 px-3">
                         <input
-                          className={`border rounded px-2 py-1 w-36 ${changed ? "border-yellow-400" : ""}`}
+                          className={`border rounded px-2 py-1 w-36 ${changed ? "border-[#F0C46C]" : ""}`}
                           placeholder="Ej: 5"
                           inputMode="numeric"
                           value={minValue[p.id] ?? ""}
@@ -335,7 +335,7 @@ useEffect(() => {
         )}
       </div>
 
-      <div className="text-xs text-neutral-500">
+      <div className="text-xs text-[#5B6470]">
         Nota: se guardan todos los cambios de la <b>página actual</b> con “Guardar cambios”.
       </div>
     </div>

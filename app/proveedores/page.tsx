@@ -130,11 +130,11 @@ export default function ProveedoresPage() {
 
   return (
     <div className="mx-auto max-w-3xl p-4">
-      <Link href="/products" className="mb-2 inline-block text-sm text-gray-600 underline">
+      <Link href="/products" className="mb-2 inline-block text-sm text-[#5B6470] underline">
         ← Volver
       </Link>
       <h1 className="text-2xl font-semibold mb-1">Proveedores</h1>
-      <p className="text-gray-500 text-sm mb-6">
+      <p className="text-[#5B6470] text-sm mb-6">
         Administrá los proveedores usados en /importar-precios y en el filtro de /products.
         Desactivar un proveedor no le quita el proveedor asignado a sus productos, solo lo
         saca de los dropdowns para nuevas asignaciones.
@@ -142,7 +142,7 @@ export default function ProveedoresPage() {
 
       <div className="border rounded-lg p-4 bg-white mb-6 flex items-end gap-3">
         <div className="flex-1">
-          <label className="block text-xs font-medium text-gray-600 mb-1">Nuevo proveedor</label>
+          <label className="block text-xs font-medium text-[#5B6470] mb-1">Nuevo proveedor</label>
           <input
             type="text"
             value={newName}
@@ -163,7 +163,7 @@ export default function ProveedoresPage() {
 
       <div className="border rounded bg-white overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-xs text-gray-600 border-b">
+          <thead className="bg-[#F7F8FA] text-xs text-[#5B6470] border-b">
             <tr>
               <th className="p-2 text-left">Nombre</th>
               <th className="p-2 text-right">Productos</th>
@@ -173,7 +173,7 @@ export default function ProveedoresPage() {
           </thead>
           <tbody>
             {suppliers.map((s) => (
-              <tr key={s.id} className={`border-t ${!s.active ? "bg-gray-50 text-gray-400" : ""}`}>
+              <tr key={s.id} className={`border-t ${!s.active ? "bg-[#F7F8FA] text-[#68707C]" : ""}`}>
                 <td className="p-2">
                   {editingId === s.id ? (
                     <input
@@ -195,7 +195,7 @@ export default function ProveedoresPage() {
                 <td className="p-2 text-center">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                      s.active ? "bg-emerald-100 text-emerald-800" : "bg-gray-200 text-gray-600"
+                      s.active ? "bg-[#E6F4EA] text-[#1E7D3A]" : "bg-gray-200 text-[#5B6470]"
                     }`}
                   >
                     {s.active ? "Activo" : "Inactivo"}
@@ -207,11 +207,11 @@ export default function ProveedoresPage() {
                       <button
                         onClick={() => saveRename(s.id)}
                         disabled={loading || !editingName.trim()}
-                        className="text-emerald-700 text-xs font-medium mr-3 disabled:opacity-50"
+                        className="text-[#1E7D3A] text-xs font-medium mr-3 disabled:opacity-50"
                       >
                         Guardar
                       </button>
-                      <button onClick={cancelRename} className="text-gray-500 text-xs font-medium">
+                      <button onClick={cancelRename} className="text-[#5B6470] text-xs font-medium">
                         Cancelar
                       </button>
                     </>
@@ -220,14 +220,14 @@ export default function ProveedoresPage() {
                       <button
                         onClick={() => startRename(s)}
                         disabled={loading}
-                        className="text-blue-700 text-xs font-medium mr-3 disabled:opacity-50"
+                        className="text-[#1A5FA8] text-xs font-medium mr-3 disabled:opacity-50"
                       >
                         Renombrar
                       </button>
                       <button
                         onClick={() => toggleActive(s)}
                         disabled={loading}
-                        className={`text-xs font-medium disabled:opacity-50 ${s.active ? "text-red-600" : "text-emerald-700"}`}
+                        className={`text-xs font-medium disabled:opacity-50 ${s.active ? "text-[#9F1239]" : "text-[#1E7D3A]"}`}
                       >
                         {s.active ? "Desactivar" : "Activar"}
                       </button>
@@ -238,7 +238,7 @@ export default function ProveedoresPage() {
             ))}
             {suppliers.length === 0 && !loading && (
               <tr>
-                <td colSpan={4} className="p-4 text-center text-gray-500">
+                <td colSpan={4} className="p-4 text-center text-[#5B6470]">
                   No hay proveedores todavía.
                 </td>
               </tr>

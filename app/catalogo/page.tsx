@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
@@ -8,7 +9,7 @@ function n(v: any, d = 0) {
   return Number.isFinite(x) ? x : d;
 }
 function money(v: number) {
-  return `$${(Math.round(v * 100) / 100).toFixed(2)}`;
+  return formatARS(Math.round(v * 100) / 100);
 }
 function calcFinalPrice(costNet: number, vatRate: number, markupRate: number) {
   const withVat = costNet * (1 + vatRate / 100);
@@ -606,30 +607,30 @@ export default function CatalogoPage() {
   return (
     <div className="mx-auto max-w-4xl p-4">
       {!ready ? (
-        <div className="border rounded bg-white p-4 text-sm text-gray-600">
+        <div className="border rounded bg-white p-4 text-sm text-[#5B6470]">
           Cargando…
         </div>
       ) : (
         <>
           <div className="mb-4">
             <h1 className="text-2xl font-semibold">Catálogo</h1>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-[#5B6470]">
               Crear, editar nombre y desactivar productos (sin borrar historial).
             </p>
           </div>
 
           {!isSupervisor && (
-            <div className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+            <div className="mb-4 rounded border border-[#F0C46C] bg-[#FFF1D6] p-3 text-sm">
               Estás como <b>empleado</b>. Solo un <b>supervisor</b> puede crear,
               editar o desactivar productos.
             </div>
           )}
 
           {/* Tabs */}
-          <div className="mb-4 inline-flex rounded-xl border bg-white p-1 shadow-sm">
+          <div className="mb-4 inline-flex rounded-md border bg-white p-1">
             <button
               className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                tab === "crear" ? "bg-black text-white" : "hover:bg-neutral-100"
+                tab === "crear" ? "bg-[#1A5FA8] text-white" : "hover:bg-[#F3F4F6]"
               }`}
               onClick={() => setTab("crear")}
               type="button"
@@ -638,7 +639,7 @@ export default function CatalogoPage() {
             </button>
             <button
               className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                tab === "editar" ? "bg-black text-white" : "hover:bg-neutral-100"
+                tab === "editar" ? "bg-[#1A5FA8] text-white" : "hover:bg-[#F3F4F6]"
               }`}
               onClick={() => setTab("editar")}
               type="button"
@@ -650,7 +651,7 @@ export default function CatalogoPage() {
           {/* ===== CREAR ===== */}
           {tab === "crear" && (
             <form
-              className="border rounded-xl bg-white p-4 shadow-sm"
+              className="border rounded-md bg-white p-4"
               onSubmit={handleSubmit}
               onKeyDown={handleFormKeyDown}
             >
@@ -658,7 +659,7 @@ export default function CatalogoPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="md:col-span-2">
-                  <label className="text-sm text-gray-600">
+                  <label className="text-sm text-[#5B6470]">
                     SKU / código de barras {isOwn ? "(opcional)" : "* obligatorio"}
                   </label>
                   <input
@@ -676,7 +677,7 @@ export default function CatalogoPage() {
                     }
                   />
                   {lookup?.kind === "exists" && (
-                    <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                    <div className="mt-2 rounded border border-[#F0C46C] bg-[#FFF1D6] p-3 text-sm">
                       <div>
                         Este código ya existe{lookup.product.active === false ? " y está " : ": "}
                         {lookup.product.active === false && <b>desactivado</b>}
@@ -690,7 +691,7 @@ export default function CatalogoPage() {
                       <div className="mt-2 flex flex-wrap gap-2">
                         {lookup.product.active === false && (
                           <button
-                            className="px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                            className="px-3 py-1 rounded bg-[#1E7D3A] text-white hover:bg-[#186A31] disabled:opacity-50"
                             disabled={reactivating || !isSupervisor}
                             onClick={() => void reactivateExisting(lookup.product)}
                             type="button"
@@ -699,7 +700,7 @@ export default function CatalogoPage() {
                           </button>
                         )}
                         <button
-                          className="px-3 py-1 rounded bg-white border hover:bg-neutral-100"
+                          className="px-3 py-1 rounded bg-white border hover:bg-[#F3F4F6]"
                           onClick={() => editExisting(lookup.product)}
                           type="button"
                         >
@@ -723,7 +724,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="text-sm text-gray-600">Nombre *</label>
+                  <label className="text-sm text-[#5B6470]">Nombre *</label>
                   <input
                     ref={nameRef}
                     className="border rounded px-3 py-2 w-full"
@@ -733,7 +734,7 @@ export default function CatalogoPage() {
                     placeholder="Ej: Pan hamburguesa x6"
                   />
                   {lookup?.kind === "conflict" && (
-                    <div className="mt-2 rounded border border-red-300 bg-red-50 p-3 text-sm" data-testid="code-conflict">
+                    <div className="mt-2 rounded border border-[#F3B8C9] bg-[#FCE8EE] p-3 text-sm" data-testid="code-conflict">
                       <div className="font-medium">
                         Hay {lookup.products.length} productos activos con este código (o equivalente con ceros). No se elige ninguno: revisalos en Editar / Desactivar.
                       </div>
@@ -747,14 +748,14 @@ export default function CatalogoPage() {
                     </div>
                   )}
                   {lookup?.kind === "catalog" && (
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-[#5B6470] mt-1">
                       Catálogo SEPA: {catalogRefLine(lookup.catalog) || lookup.catalog.nombre || lookup.catalog.ean}
                     </div>
                   )}
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">Costo</label>
+                  <label className="text-sm text-[#5B6470]">Costo</label>
                   <input
                     ref={costRef}
                     type="number"
@@ -767,7 +768,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">IVA %</label>
+                  <label className="text-sm text-[#5B6470]">IVA %</label>
                   <input
                     ref={vatRef}
                     type="number"
@@ -780,7 +781,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">Margen %</label>
+                  <label className="text-sm text-[#5B6470]">Margen %</label>
                   <input
                     ref={marginRef}
                     type="number"
@@ -793,7 +794,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">Unidades por bulto/caja</label>
+                  <label className="text-sm text-[#5B6470]">Unidades por bulto/caja</label>
                   <input
                     ref={unitsCaseRef}
                     type="number"
@@ -809,12 +810,12 @@ export default function CatalogoPage() {
                     }}
                     onKeyDown={(e) => focusNext(e, finalPriceRef)}
                   />
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-xs text-[#5B6470] mt-1">
                     Si comprás por unidad, dejá 1. Si el proveedor vende por
                     caja/pack, poné cuántas unidades trae (ej: caja x6 → 6).
                   </div>
                   {unitsCaseNum > 1 && cost > 0 && (
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-[#5B6470] mt-1">
                       Costo por bulto/caja: <b>{money(cost * unitsCaseNum)}</b>
                     </div>
                   )}
@@ -830,7 +831,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="text-sm text-gray-600">Precio final</label>
+                  <label className="text-sm text-[#5B6470]">Precio final</label>
                   <input
                     ref={finalPriceRef}
                     type="number"
@@ -842,7 +843,7 @@ export default function CatalogoPage() {
                     }}
                     onKeyDown={(e) => focusNext(e, stockRef)}
                   />
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-xs text-[#5B6470] mt-1">
                     Precio caja estimado: <b>{money(priceCase)}</b>
                   </div>
                 </div>
@@ -859,7 +860,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">Sucursal (stock inicial)</label>
+                  <label className="text-sm text-[#5B6470]">Sucursal (stock inicial)</label>
                   <select
                     className="border rounded px-3 py-2 w-full"
                     value={stockStoreId}
@@ -876,7 +877,7 @@ export default function CatalogoPage() {
                 </div>
 
                 <div>
-                  <label className="text-sm text-gray-600">Stock inicial (opcional)</label>
+                  <label className="text-sm text-[#5B6470]">Stock inicial (opcional)</label>
                   <input
                     ref={stockRef}
                     type="number"
@@ -890,7 +891,7 @@ export default function CatalogoPage() {
 
                 <div className="md:col-span-2 flex gap-2 justify-end mt-2">
                   <button
-                    className="px-4 py-2 rounded bg-gray-100 hover:bg-gray-200"
+                    className="px-4 py-2 rounded bg-[#F3F4F6] hover:bg-gray-200"
                     onClick={resetAll}
                     type="button"
                   >
@@ -898,7 +899,7 @@ export default function CatalogoPage() {
                   </button>
 
                   <button
-                    className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="px-4 py-2 rounded bg-[#1A5FA8] text-white hover:bg-[#154C87] disabled:opacity-50"
                     disabled={creating || !isSupervisor}
                     type="submit"
                   >
@@ -911,11 +912,11 @@ export default function CatalogoPage() {
 
           {/* ===== EDITAR / DESACTIVAR ===== */}
           {tab === "editar" && (
-            <div className="border rounded-xl bg-white p-4 shadow-sm">
+            <div className="border rounded-md bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-lg font-semibold">Editar / Desactivar</div>
-                  <div className="text-xs text-gray-500">
+                  <div className="text-xs text-[#5B6470]">
                     Buscá por SKU (ej: 4002) o por nombre (ej: pan hamburguesa)
                   </div>
                 </div>
@@ -954,7 +955,7 @@ export default function CatalogoPage() {
                   }}
                 />
                 <button
-                  className="px-4 py-2 rounded bg-black text-white disabled:opacity-60"
+                  className="px-4 py-2 rounded bg-[#1A5FA8] text-white disabled:opacity-60"
                   onClick={() => void searchProducts()}
                   disabled={searching}
                   type="button"
@@ -970,8 +971,8 @@ export default function CatalogoPage() {
                       key={p.id}
                       type="button"
                       onClick={() => pick(p)}
-                      className={`w-full text-left px-3 py-2 border-b last:border-b-0 hover:bg-neutral-50 ${
-                        selected?.id === p.id ? "bg-neutral-50" : ""
+                      className={`w-full text-left px-3 py-2 border-b last:border-b-0 hover:bg-[#F7F8FA] ${
+                        selected?.id === p.id ? "bg-[#F7F8FA]" : ""
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -979,22 +980,21 @@ export default function CatalogoPage() {
                           <div className="font-medium text-sm truncate">
                             {p.name}
                           </div>
-                          <div className="text-xs text-gray-600">
-                            SKU: {p.sku ?? "—"} · $
-                            {Number(p.price ?? 0).toFixed(2)}
+                          <div className="text-xs text-[#5B6470]">
+                            SKU: {p.sku ?? "—"} · {formatARS(p.price ?? 0)}
                             {" · "}
                             {p.active ? (
-                              <span className="text-green-700 font-semibold">
+                              <span className="text-[#1E7D3A] font-semibold">
                                 ACTIVO
                               </span>
                             ) : (
-                              <span className="text-red-700 font-semibold">
+                              <span className="text-[#9F1239] font-semibold">
                                 DESACTIVADO
                               </span>
                             )}
                           </div>
                         </div>
-                        <span className="text-xs text-gray-500">Seleccionar</span>
+                        <span className="text-xs text-[#5B6470]">Seleccionar</span>
                       </div>
                     </button>
                   ))}
@@ -1004,7 +1004,7 @@ export default function CatalogoPage() {
               {selected && (
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <div className="md:col-span-2">
-                    <label className="text-sm text-gray-600">Nombre</label>
+                    <label className="text-sm text-[#5B6470]">Nombre</label>
                     <div className="flex gap-2">
                       <input
                         className="border rounded px-3 py-2 flex-1"
@@ -1012,7 +1012,7 @@ export default function CatalogoPage() {
                         onChange={(e) => setEditName(e.target.value)}
                       />
                       <button
-                        className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50 shrink-0"
+                        className="px-4 py-2 rounded bg-[#1A5FA8] text-white disabled:opacity-50 shrink-0"
                         onClick={() => void saveProductName()}
                         disabled={working || !isSupervisor}
                         type="button"
@@ -1023,9 +1023,9 @@ export default function CatalogoPage() {
                   </div>
 
                   <div className="md:col-span-2">
-                    <label className="text-sm text-gray-600">
+                    <label className="text-sm text-[#5B6470]">
                       PLU (balanza){" "}
-                      <span className="text-xs text-gray-400">— código corto para etiquetas de peso, ej: 9</span>
+                      <span className="text-xs text-[#68707C]">— código corto para etiquetas de peso, ej: 9</span>
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -1035,7 +1035,7 @@ export default function CatalogoPage() {
                         placeholder="ej: 9"
                       />
                       <button
-                        className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50"
+                        className="px-4 py-2 rounded bg-[#1A5FA8] text-white disabled:opacity-50"
                         onClick={() => void savePlu()}
                         disabled={working || !isSupervisor}
                         type="button"
@@ -1045,21 +1045,21 @@ export default function CatalogoPage() {
                     </div>
                   </div>
 
-                  <div className="text-sm text-gray-700">
+                  <div className="text-sm text-[#3B424B]">
                     <div>
                       <b>SKU:</b> {selected.sku ?? "—"}
                     </div>
                     <div>
-                      <b>Precio:</b> ${Number(selected.price ?? 0).toFixed(2)}
+                      <b>Precio:</b> {formatARS(selected.price ?? 0)}
                     </div>
                     <div>
                       <b>Estado:</b>{" "}
                       {selected.active ? (
-                        <span className="text-green-700 font-semibold">
+                        <span className="text-[#1E7D3A] font-semibold">
                           ACTIVO
                         </span>
                       ) : (
-                        <span className="text-red-700 font-semibold">
+                        <span className="text-[#9F1239] font-semibold">
                           DESACTIVADO
                         </span>
                       )}
@@ -1070,7 +1070,7 @@ export default function CatalogoPage() {
 
                     {selected.active ? (
                       <button
-                        className="px-4 py-2 rounded bg-red-600 text-white disabled:opacity-50"
+                        className="px-4 py-2 rounded bg-[#9F1239] text-white disabled:opacity-50"
                         onClick={() => void deactivateProduct()}
                         disabled={working || !isSupervisor}
                         type="button"
@@ -1079,7 +1079,7 @@ export default function CatalogoPage() {
                       </button>
                     ) : (
                       <button
-                        className="px-4 py-2 rounded bg-emerald-600 text-white disabled:opacity-50"
+                        className="px-4 py-2 rounded bg-[#1E7D3A] text-white disabled:opacity-50"
                         onClick={() => void reactivateProduct()}
                         disabled={working || !isSupervisor}
                         type="button"

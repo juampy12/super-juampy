@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/app/_components/ui/Icon";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getPosEmployee } from "@/lib/posSession";
@@ -317,6 +318,12 @@ export default function StockPage() {
     setAuthOpen(true);
   }
 
+  // Fase 5: conflicto de conteo (otra caja vendió o alguien ajustó mientras se contaba).
+  const [conflictDlg, setConflictDlg] = useState<null | {
+    supervisor?: { code: string; pin: string };
+    rows: Array<{ id: string; name: string; seen: number; current: number; counted: number; moved: number }>;
+  }>(null);
+
   async function saveAll(supervisor?: { code: string; pin: string }, mode: "estricto" | "conservar_ventas" | "conteo_exacto" = "estricto") {
     if (!storeId) return;
     if (changesCount === 0) {
@@ -365,20 +372,20 @@ export default function StockPage() {
       if (res.status === 409 && json?.conflict) {
         // Fase 4.1: otra caja vendió (o alguien ajustó) mientras se contaba.
         // No se guardó nada; el supervisor elige cómo aplicar el conteo.
+        // Fase 5: se muestra un diálogo con cada producto (mismas tres opciones).
         const list = json.conflicts ?? [];
-        const lines = list.slice(0, 8).map((k) => {
-          const name = changes.find((c) => c.id === k.product_id)?.name ?? k.product_id.slice(0, 8);
-          return `• ${name}: veías ${k.seen}, ahora hay ${k.current} (${k.moved > 0 ? "+" : ""}${k.moved}); contaste ${k.counted} → quedaría ${Math.max(0, k.counted + k.moved)}`;
-        });
         setSaving(false);
-        const keep = window.confirm(
-          `El stock cambió mientras contabas (se vendió o se ajustó):\n\n${lines.join("\n")}${list.length > 8 ? "\n…" : ""}\n\n` +
-            "ACEPTAR = aplicar el conteo descontando lo que se movió después de contar (recomendado si contaste antes de esas ventas).\n" +
-            "CANCELAR = ver otras opciones.",
-        );
-        if (keep) return await saveAll(supervisor, "conservar_ventas");
-        const exact = window.confirm("¿Aplicar el número contado tal cual? (solo si contaste DESPUÉS de esas ventas)\n\nCANCELAR = no guardar nada y revisar.");
-        if (exact) return await saveAll(supervisor, "conteo_exacto");
+        setConflictDlg({
+          supervisor,
+          rows: list.map((k) => ({
+            id: k.product_id,
+            name: changes.find((c) => c.id === k.product_id)?.name ?? k.product_id.slice(0, 8),
+            seen: k.seen,
+            current: k.current,
+            counted: k.counted,
+            moved: k.moved,
+          })),
+        });
         return;
       }
       if (!res.ok || !json?.ok) {
@@ -400,7 +407,7 @@ export default function StockPage() {
       // refrescar la página actual desde el servidor (con snapshot de sucursal)
       await search({ storeOverride: storeIdSnap, page });
 
-      alert(`Stock guardado correctamente ✅\nSucursal: ${storeNameSnap}`);
+      alert(`Stock guardado correctamente.\nSucursal: ${storeNameSnap}`);
     } catch (e: any) {
       alert(`Error guardando stock: ${e?.message ?? e}`);
     } finally {
@@ -470,14 +477,14 @@ export default function StockPage() {
       <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold">Inventario</h1>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-[#5B6470]">
             Nota: se muestran <b>solo productos activos</b>. <br />
             Tip: si ves un stock raro, tocá <b>“Ver DB”</b> para confirmar el valor real en <b>product_stocks</b>.
           </p>
 
           {storeId ? (
             <div className="inline-flex items-center gap-2 text-xs rounded-full border px-3 py-1 bg-white">
-              <span className="text-neutral-500">Sucursal actual:</span>
+              <span className="text-[#5B6470]">Sucursal actual:</span>
               <b>{getStoreName(storeId)}</b>
             </div>
           ) : null}
@@ -485,7 +492,7 @@ export default function StockPage() {
 
         <div className="flex flex-wrap gap-2 items-center">
           <button
-            className="px-3 py-2 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border hover:bg-[#F7F8FA] disabled:opacity-50"
             onClick={() => search({ page })}
             disabled={loading || saving || !storeId}
           >
@@ -493,7 +500,7 @@ export default function StockPage() {
           </button>
 
           <button
-            className="px-3 py-2 rounded-lg bg-black text-white hover:opacity-90 disabled:opacity-50"
+            className="px-3 py-2 rounded-lg bg-[#1A5FA8] text-white hover:opacity-90 disabled:opacity-50"
             onClick={requestSave}
             disabled={saving || loading || changesCount === 0 || !storeId}
           >
@@ -503,7 +510,7 @@ export default function StockPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="p-3 rounded-xl border bg-white space-y-2">
+        <div className="p-3 rounded-md border bg-white space-y-2">
           <div className="text-sm font-medium">Sucursal</div>
           <select
             className="w-full border rounded-lg px-3 py-2"
@@ -526,12 +533,12 @@ export default function StockPage() {
             ))}
           </select>
 
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-[#5B6470]">
             Tip: antes de guardar, mirá que diga <b>“Sucursal actual”</b> arriba.
           </div>
         </div>
 
-        <div className="p-3 rounded-xl border bg-white space-y-2">
+        <div className="p-3 rounded-md border bg-white space-y-2">
           <div className="text-sm font-medium">Proveedor</div>
           <select
             className="w-full border rounded-lg px-3 py-2"
@@ -548,12 +555,12 @@ export default function StockPage() {
             ))}
           </select>
 
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-[#5B6470]">
             Se combina con la búsqueda y la sucursal elegida.
           </div>
         </div>
 
-        <div className="p-3 rounded-xl border bg-white space-y-2">
+        <div className="p-3 rounded-md border bg-white space-y-2">
           <div className="text-sm font-medium">Buscar (nombre / SKU)</div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -567,27 +574,27 @@ export default function StockPage() {
               disabled={!storeId || saving}
             />
             <button
-              className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:opacity-50 sm:w-auto"
+              className="rounded-lg border px-3 py-2 hover:bg-[#F7F8FA] disabled:opacity-50 sm:w-auto"
               onClick={runSearchSmart}
               disabled={loading || saving || !storeId}
             >
               Buscar
             </button>
           </div>
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-[#5B6470]">
             Tip: si escaneás un código (solo números), busca rápido.
           </div>
         </div>
       </div>
 
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div className="text-sm text-gray-600">
+        <div className="text-sm text-[#5B6470]">
           {loading ? (
             "Cargando..."
           ) : (
             <>
               Productos: <b data-testid="stock-total">{total.toLocaleString("es-AR")}</b> (activos)
-              {lastMs !== null && <span className="ml-1 text-xs text-gray-400">· {lastMs} ms</span>}
+              {lastMs !== null && <span className="ml-1 text-xs text-[#68707C]">· {lastMs} ms</span>}
             </>
           )}
           {changesCount > 0 && (
@@ -597,9 +604,12 @@ export default function StockPage() {
           )}
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[#5B6470] num">Página {page + 1} de {totalPages}</span>
+          <button className="sj-btn h-8 px-2" onClick={goPrevPage} disabled={loading || saving || page === 0} aria-label="Página anterior"><Icon name="chevron-left" size={16} /></button>
+          <button className="sj-btn h-8 px-2" onClick={goNextPage} disabled={!canGoNext} aria-label="Página siguiente"><Icon name="chevron-right" size={16} /></button>
           <button
-            className="px-3 py-2 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border hover:bg-[#F7F8FA] disabled:opacity-50"
             onClick={copyVisiblePageToNew}
             disabled={loading || saving || pageRows.length === 0}
           >
@@ -609,7 +619,7 @@ export default function StockPage() {
       </div>
 
       {changesCount > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="pending-banner">
+        <div className="rounded-md border border-[#F0C46C] bg-[#FFF1D6] p-3 text-sm text-[#8A5300]" data-testid="pending-banner">
           <b>{changesCount} ajuste{changesCount > 1 ? "s" : ""} sin guardar</b> en {getStoreName(editStoreId || storeId)}
           {(() => {
             const visible = new Set(rows.map((r) => r.id));
@@ -622,12 +632,24 @@ export default function StockPage() {
             ) : null;
           })()}
           . Se conservan al cambiar de página; tocá <b>Guardar</b> para aplicarlos.
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Ajustes pendientes">
+            {changes.slice(0, 12).map((c) => (
+              <li key={c.id} className="inline-flex items-center gap-1 rounded-md border border-[#F0C46C] bg-white py-0.5 pl-2 pr-0.5 text-xs text-[#1F2328]">
+                <span className="max-w-[220px] truncate" title={c.name}>{c.name}</span>
+                <span className="num text-[#5B6470]">{c.current} → <b className="text-[#1F2328]">{c.next}</b></span>
+                <button type="button" className="grid h-6 w-6 place-items-center rounded text-[#68707C] hover:bg-[#FCE8EE] hover:text-[#9F1239]" style={{ minHeight: 0, minWidth: 0 }} onClick={() => clearRowNewStock(c.id)} aria-label={`Descartar el ajuste de ${c.name}`}>
+                  <Icon name="x" size={14} />
+                </button>
+              </li>
+            ))}
+            {changes.length > 12 && <li className="self-center text-xs">y {changes.length - 12} más</li>}
+          </ul>
         </div>
       )}
 
       <div className="space-y-3 md:hidden">
         {pageRows.length === 0 ? (
-          <div className="rounded-2xl border bg-white p-4 text-center text-sm text-gray-500">
+          <div className="rounded-lg border bg-white p-4 text-center text-sm text-[#5B6470]">
             {loading ? "Cargando..." : "Sin resultados."}
           </div>
         ) : (
@@ -639,17 +661,17 @@ export default function StockPage() {
             const db = dbCheckById[r.id];
             const dbMismatch = db && !db.loading && db.error == null && db.stock != null && Number.isFinite(db.stock) && db.stock !== current;
             return (
-              <article key={r.id} className="rounded-2xl border bg-white p-3 shadow-sm">
+              <article key={r.id} className="rounded-lg border bg-white p-3">
                 <div className="font-semibold leading-snug">{r.name}</div>
-                <div className="mt-1 text-xs text-gray-500">SKU: {r.sku ?? "-"}{r.is_weighted ? " · Pesable" : ""}</div>
+                <div className="mt-1 text-xs text-[#5B6470]">SKU: {r.sku ?? "-"}{r.is_weighted ? " · Pesable" : ""}</div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-xl bg-neutral-50 p-2">
-                    <div className="text-[11px] uppercase tracking-wide text-neutral-500">Stock actual</div>
-                    <div className={`text-xl font-semibold ${current < 0 ? "text-red-700" : ""}`}>{current}</div>
-                    {dbMismatch ? <div className="mt-1 text-xs text-amber-700">No coincide con DB</div> : null}
-                    {db && !db.loading && db.error == null ? <div className="text-xs text-gray-500">DB: {db.stock === null ? "sin fila" : db.stock}</div> : null}
+                  <div className="rounded-md bg-[#F7F8FA] p-2">
+                    <div className="text-[11px] uppercase tracking-wide text-[#5B6470]">Stock actual</div>
+                    <div className={`text-xl font-semibold ${current < 0 ? "text-[#9F1239]" : ""}`}>{current}</div>
+                    {dbMismatch ? <div className="mt-1 text-xs text-[#8A5300]">No coincide con DB</div> : null}
+                    {db && !db.loading && db.error == null ? <div className="text-xs text-[#5B6470]">DB: {db.stock === null ? "sin fila" : db.stock}</div> : null}
                   </div>
-                  <label className="rounded-xl bg-neutral-50 p-2 text-[11px] uppercase tracking-wide text-neutral-500">
+                  <label className="rounded-md bg-[#F7F8FA] p-2 text-[11px] uppercase tracking-wide text-[#5B6470]">
                     Stock nuevo
                     <input
                       ref={idx === 0 ? firstInputRef : undefined}
@@ -664,7 +686,7 @@ export default function StockPage() {
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <div className="text-sm">
-                    Δ {delta === null || !Number.isFinite(delta) ? <span className="text-gray-400">—</span> : delta === 0 ? <span className="text-gray-600">0</span> : delta > 0 ? <span className="text-green-700">+{delta}</span> : <span className="text-red-700">{delta}</span>}
+                    Δ {delta === null || !Number.isFinite(delta) ? <span className="text-[#68707C]">—</span> : delta === 0 ? <span className="text-[#5B6470]">0</span> : delta > 0 ? <span className="text-[#1E7D3A]">+{delta}</span> : <span className="text-[#9F1239]">{delta}</span>}
                   </div>
                   <div className="flex gap-2">
                     <button className="rounded-lg border px-3 py-2 text-sm" onClick={() => checkDbStock(r.id)} disabled={loading || saving || !storeId || (db?.loading ?? false)}>{db?.loading ? "..." : "Ver DB"}</button>
@@ -672,17 +694,17 @@ export default function StockPage() {
                     <button className="rounded-lg border px-3 py-2 text-sm" onClick={() => clearRowNewStock(r.id)}>×</button>
                   </div>
                 </div>
-                {db?.error ? <div className="mt-2 text-xs text-red-600">{db.error}</div> : null}
+                {db?.error ? <div className="mt-2 text-xs text-[#9F1239]">{db.error}</div> : null}
               </article>
             );
           })
         )}
       </div>
 
-      <div className="hidden rounded-xl border overflow-hidden bg-white md:block">
+      <div className="hidden rounded-md border overflow-hidden bg-white md:block">
         <div className="overflow-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-gray-50">
+            <thead className="bg-[#F7F8FA]">
               <tr>
                 <th className="p-2 text-left">Producto</th>
                 <th className="p-2 text-left">SKU</th>
@@ -708,29 +730,29 @@ export default function StockPage() {
                   <tr key={r.id} className="border-t">
                     <td className="p-2">
                       <div className="font-medium">{r.name}</div>
-                      {r.is_weighted ? <div className="text-xs text-gray-500">Pesable</div> : null}
+                      {r.is_weighted ? <div className="text-xs text-[#5B6470]">Pesable</div> : null}
                     </td>
 
-                    <td className="p-2 text-gray-700">{r.sku ?? "-"}</td>
+                    <td className="p-2 text-[#3B424B]">{r.sku ?? "-"}</td>
 
                     <td className="p-2 text-right tabular-nums">
                       <div className="flex flex-wrap items-center justify-end gap-1">
-                        <span className={current < 0 ? "text-red-700 font-semibold" : "text-black"}>
+                        <span className={current < 0 ? "text-[#9F1239] font-semibold" : "text-black"}>
                           {current}
                         </span>
                         {current < 0 ? (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full border bg-red-50 text-red-700 whitespace-nowrap">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full border bg-[#FCE8EE] text-[#9F1239] whitespace-nowrap">
                             NEGATIVO
                           </span>
                         ) : null}
                         {dbMismatch ? (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full border bg-yellow-50 text-yellow-800 whitespace-nowrap">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full border bg-[#FFF1D6] text-[#8A5300] whitespace-nowrap">
                             NO COINCIDE
                           </span>
                         ) : null}
                       </div>
                       {db && !db.loading && db.error == null ? (
-                        <div className="text-[11px] text-gray-500 text-right">
+                        <div className="text-[11px] text-[#5B6470] text-right">
                           DB: {db.stock === null ? "sin fila" : db.stock}
                         </div>
                       ) : null}
@@ -752,19 +774,19 @@ export default function StockPage() {
 
                     <td className="p-2 text-right tabular-nums">
                       {delta === null || !Number.isFinite(delta) ? (
-                        <span className="text-gray-400">—</span>
+                        <span className="text-[#68707C]">—</span>
                       ) : delta === 0 ? (
-                        <span className="text-gray-500">0</span>
+                        <span className="text-[#5B6470]">0</span>
                       ) : delta > 0 ? (
-                        <span className="text-green-700">+{delta}</span>
+                        <span className="text-[#1E7D3A]">+{delta}</span>
                       ) : (
-                        <span className="text-red-700">{delta}</span>
+                        <span className="text-[#9F1239]">{delta}</span>
                       )}
                     </td>
 
                     <td className="p-2 text-right">
                       <button
-                        className="px-2 py-1 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
+                        className="px-2 py-1 rounded-lg border hover:bg-[#F7F8FA] disabled:opacity-50"
                         onClick={() => checkDbStock(r.id)}
                         disabled={loading || saving || !storeId || (db?.loading ?? false)}
                         title="Consulta product_stocks directo para esta sucursal"
@@ -772,12 +794,12 @@ export default function StockPage() {
                         {db?.loading ? "..." : "Ver DB"}
                       </button>
                       {db?.error ? (
-                        <div className="text-[11px] text-red-600 mt-1 max-w-[220px] text-right">
+                        <div className="text-[11px] text-[#9F1239] mt-1 max-w-[220px] text-right">
                           {db.error}
                         </div>
                       ) : null}
                       {db && !db.loading && db.error == null && db.updated_at ? (
-                        <div className="text-[11px] text-gray-500 mt-1 text-right">
+                        <div className="text-[11px] text-[#5B6470] mt-1 text-right">
                           upd: {db.updated_at}
                         </div>
                       ) : null}
@@ -786,14 +808,14 @@ export default function StockPage() {
                     <td className="p-2 text-right">
                       <div className="flex gap-2 justify-end">
                         <button
-                          className="px-2 py-1 rounded-lg border hover:bg-gray-50"
+                          className="px-2 py-1 rounded-lg border hover:bg-[#F7F8FA]"
                           onClick={() => copyRowCurrentToNew(r)}
                           title="Copiar actual → nuevo"
                         >
                           =
                         </button>
                         <button
-                          className="px-2 py-1 rounded-lg border hover:bg-gray-50"
+                          className="px-2 py-1 rounded-lg border hover:bg-[#F7F8FA]"
                           onClick={() => clearRowNewStock(r.id)}
                           title="Limpiar"
                         >
@@ -807,7 +829,7 @@ export default function StockPage() {
 
               {pageRows.length === 0 && (
                 <tr>
-                  <td className="p-6 text-center text-gray-500" colSpan={7}>
+                  <td className="p-6 text-center text-[#5B6470]" colSpan={7}>
                     {loading ? "Cargando..." : "Sin resultados."}
                   </td>
                 </tr>
@@ -816,8 +838,8 @@ export default function StockPage() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between gap-2 p-3 border-t bg-gray-50">
-          <div className="text-xs text-gray-600">
+        <div className="flex items-center justify-between gap-2 p-3 border-t bg-[#F7F8FA]">
+          <div className="text-xs text-[#5B6470]">
             Página <b data-testid="stock-page">{page + 1}</b> de <b>{totalPages}</b>
           </div>
           <div className="flex gap-2">
@@ -838,10 +860,46 @@ export default function StockPage() {
           </div>
         </div>
       </div>
+      {conflictDlg && (
+        <div className="sj-modal-fondo" role="dialog" aria-modal="true" aria-labelledby="stock-conflict-title" data-testid="stock-conflict">
+          <div className="sj-modal" style={{ maxWidth: 720 }}>
+            <h2 id="stock-conflict-title" className="sj-modal-head" style={{ margin: 0 }}>El stock cambió mientras contabas</h2>
+            <div className="sj-modal-body space-y-3">
+              <p className="text-sm text-[#5B6470]">Otra caja vendió o alguien ajustó estos productos después de que empezaste a contar. No se guardó nada todavía: elegí cómo aplicar tu conteo.</p>
+              <div className="max-h-[40vh] overflow-auto rounded-md border">
+                <table className="sj-tabla">
+                  <thead><tr><th>Producto</th><th className="text-right">Veías</th><th className="text-right">Ahora hay</th><th className="text-right">Contaste</th><th className="text-right">Quedaría</th></tr></thead>
+                  <tbody>
+                    {conflictDlg.rows.map((k) => (
+                      <tr key={k.id}>
+                        <td>{k.name}</td>
+                        <td className="text-right">{k.seen}</td>
+                        <td className="text-right">{k.current} <span className={k.moved < 0 ? "text-[#9F1239]" : "text-[#1E7D3A]"}>({k.moved > 0 ? "+" : ""}{k.moved})</span></td>
+                        <td className="text-right">{k.counted}</td>
+                        <td className="text-right font-semibold">{Math.max(0, k.counted + k.moved)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-[#5B6470]">«Quedaría» es el resultado de descontar lo que se movió después de contar.</p>
+            </div>
+            <div className="sj-modal-foot flex-wrap">
+              <button type="button" className="sj-btn sj-btn-prim h-10 flex-1" onClick={() => { const d = conflictDlg; setConflictDlg(null); void saveAll(d.supervisor, "conservar_ventas"); }}>
+                Descontar lo vendido después (recomendado)
+              </button>
+              <button type="button" className="sj-btn h-10" onClick={() => { const d = conflictDlg; setConflictDlg(null); void saveAll(d.supervisor, "conteo_exacto"); }} title="Solo si contaste después de esas ventas">
+                Aplicar el conteo exacto
+              </button>
+              <button type="button" className="sj-btn h-10" onClick={() => setConflictDlg(null)}>Revisar sin guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
       {authOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="stock-auth-title">
           <form
-            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl space-y-3"
+            className="w-full max-w-sm rounded-md bg-white p-5 shadow-xl space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
               const code = supCode.trim();
@@ -853,12 +911,12 @@ export default function StockPage() {
             }}
           >
             <h2 id="stock-auth-title" className="text-lg font-semibold">Autorización de supervisor</h2>
-            <p className="text-sm text-gray-600">Modificar el stock requiere que un supervisor ingrese su código y PIN.</p>
+            <p className="text-sm text-[#5B6470]">Modificar el stock requiere que un supervisor ingrese su código y PIN.</p>
             <input className="w-full rounded-lg border px-3 py-2" placeholder="Código de supervisor" autoComplete="off" value={supCode} onChange={(e) => setSupCode(e.target.value)} autoFocus />
             <input className="w-full rounded-lg border px-3 py-2" placeholder="PIN" type="password" inputMode="numeric" autoComplete="off" value={supPin} onChange={(e) => setSupPin(e.target.value)} />
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" className="px-3 py-2 rounded-lg border" onClick={() => { setAuthOpen(false); setSupPin(""); }}>Cancelar</button>
-              <button type="submit" className="px-3 py-2 rounded-lg bg-black text-white disabled:opacity-50" disabled={!supCode.trim() || !supPin.trim()}>Autorizar y guardar</button>
+              <button type="submit" className="px-3 py-2 rounded-lg bg-[#1A5FA8] text-white disabled:opacity-50" disabled={!supCode.trim() || !supPin.trim()}>Autorizar y guardar</button>
             </div>
           </form>
         </div>

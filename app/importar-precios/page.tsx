@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/app/_components/ui/Icon";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -946,7 +947,7 @@ export default function ImportarPreciosPage() {
   return (
     <div className="mx-auto max-w-5xl p-4">
       <h1 className="text-2xl font-semibold mb-1">Importar precios</h1>
-      <p className="text-gray-500 text-sm mb-6">
+      <p className="text-[#5B6470] text-sm mb-6">
         Actualizá precios en masa desde un archivo Excel o PDF del proveedor.
       </p>
 
@@ -956,7 +957,7 @@ export default function ImportarPreciosPage() {
           <h2 className="font-semibold text-lg mb-4">1. Subir archivo</h2>
 
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#3B424B] mb-2">
               Archivo de precios (.xlsx, .xls o .pdf)
             </label>
             <input
@@ -968,43 +969,43 @@ export default function ImportarPreciosPage() {
               className="block w-full text-sm border rounded px-3 py-2 cursor-pointer disabled:opacity-50"
             />
             {loading && (
-              <p className="mt-2 text-sm text-blue-700 animate-pulse">{loadingMsg}</p>
+              <p className="mt-2 text-sm text-[#1A5FA8] animate-pulse">{loadingMsg}</p>
             )}
           </div>
 
           {headers.length > 0 && !loading && (
             <div className="mt-4 space-y-4">
-              <div className="bg-gray-50 rounded p-3 text-sm">
+              <div className="bg-[#F7F8FA] rounded p-3 text-sm">
                 <p className="font-medium mb-1">
                   Archivo {fileType === "pdf" ? "PDF" : "Excel"} cargado:
                 </p>
                 <p>
                   <span className="font-medium">Código de barras: </span>
                   {detected.skuCol ? (
-                    <span className="text-green-700 font-semibold">{detected.skuCol}</span>
+                    <span className="text-[#1E7D3A] font-semibold">{detected.skuCol}</span>
                   ) : (
-                    <span className="text-red-600">No detectada</span>
+                    <span className="text-[#9F1239]">No detectada</span>
                   )}
                 </p>
                 <p className="mt-1">
                   <span className="font-medium">Columnas de precio: </span>
                   {detected.priceCols.length > 0 ? (
-                    <span className="text-green-700">{detected.priceCols.join(", ")}</span>
+                    <span className="text-[#1E7D3A]">{detected.priceCols.join(", ")}</span>
                   ) : (
-                    <span className="text-red-600">No detectadas</span>
+                    <span className="text-[#9F1239]">No detectadas</span>
                   )}
                 </p>
-                <p className="mt-1 text-gray-500">{rows.length} productos en el archivo</p>
+                <p className="mt-1 text-[#5B6470]">{rows.length} productos en el archivo</p>
                 {pdfStats && (
-                  <div className="mt-2 text-xs text-gray-400 space-y-0.5">
+                  <div className="mt-2 text-xs text-[#68707C] space-y-0.5">
                     <p>{pdfStats.linesWithEan} líneas con código de barras · {pdfStats.totalFound} con precio válido</p>
                     {pdfStats.sinExistencia > 0 && (
-                      <p className="text-blue-600">
+                      <p className="text-[#1A5FA8]">
                         {pdfStats.sinExistencia} marcadas "S/E" (Sin Existencia del proveedor) — se cargan igual
                       </p>
                     )}
                     {pdfStats.skippedNoPrice > 0 && (
-                      <p className="text-amber-600">
+                      <p className="text-[#8A5300]">
                         {pdfStats.skippedNoPrice} líneas con EAN sin precio reconocido
                         {pdfStats.skippedNoPrice > 0 && " — puede haber más productos en el PDF"}
                       </p>
@@ -1014,7 +1015,7 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-[#3B424B] mb-1">
                   Columna de precio para actualizar existentes
                 </label>
                 <select
@@ -1030,7 +1031,7 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-[#3B424B] mb-1">
                   Columna de precio de venta fijo (opcional, solo para productos nuevos)
                 </label>
                 <select
@@ -1044,7 +1045,7 @@ export default function ImportarPreciosPage() {
                   ))}
                 </select>
                 {salePriceCol && (
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-[#5B6470] mt-1">
                     Los productos nuevos con valor en "{salePriceCol}" van a usar ese precio tal
                     cual (no se calcula con margen). Sigue siendo editable fila por fila en la
                     vista previa.
@@ -1053,7 +1054,7 @@ export default function ImportarPreciosPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-[#3B424B] mb-1">
                   Margen de ganancia a aplicar (%)
                 </label>
                 <div className="flex items-center gap-2">
@@ -1065,7 +1066,7 @@ export default function ImportarPreciosPage() {
                     value={margin}
                     onChange={(e) => setMargin(Number(e.target.value))}
                   />
-                  <span className="text-gray-500 text-sm">
+                  <span className="text-[#5B6470] text-sm">
                     {margin > 0 ? `+${margin}% sobre el precio importado` : "Sin margen adicional"}
                   </span>
                 </div>
@@ -1081,7 +1082,7 @@ export default function ImportarPreciosPage() {
                 Guardar también como precio de costo (cost_net)
               </label>
               {saveCost && (
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-[#5B6470]">
                   El precio importado del proveedor se guarda como costo; el precio de venta
                   queda en costo + margen.
                 </p>
@@ -1098,7 +1099,7 @@ export default function ImportarPreciosPage() {
                   Precio por bulto — dividir por unidades
                 </label>
                 {divideByUnits && (
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-[#5B6470]">
                     La columna de precio elegida arriba trae el precio del bulto/caja, no de la
                     unidad. Se detectan las unidades en la descripción (patrón "X 24U", "X12U",
                     etc.) y se calcula costo unitario = precio bulto ÷ unidades. Las filas donde no
@@ -1107,7 +1108,7 @@ export default function ImportarPreciosPage() {
                 )}
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-[#3B424B] mb-1">
                     El precio de la lista es
                   </label>
                   <select
@@ -1132,7 +1133,7 @@ export default function ImportarPreciosPage() {
           )}
 
           {headers.length === 0 && !loading && (
-            <div className="mt-4 space-y-4 text-sm text-gray-500">
+            <div className="mt-4 space-y-4 text-sm text-[#5B6470]">
               <div>
                 <p className="font-medium mb-1">Formato Excel (proveedor genérico):</p>
                 <ul className="list-disc ml-5 space-y-0.5">
@@ -1158,46 +1159,46 @@ export default function ImportarPreciosPage() {
       {step === "preview" && (
         <div>
           <div className="flex items-center gap-3 mb-5 flex-wrap">
-            <button onClick={() => setStep("upload")} className="text-sm text-gray-600 underline">
+            <button onClick={() => setStep("upload")} className="text-sm text-[#5B6470] underline">
               ← Volver
             </button>
             <button
               onClick={restorePreview}
               disabled={loading}
               title="Vuelve la vista previa a como estaba al generarla (no deshace importaciones ya aplicadas)"
-              className="text-sm text-gray-600 underline disabled:opacity-50"
+              className="text-sm text-[#5B6470] underline disabled:opacity-50"
             >
               ↺ Restablecer vista previa
             </button>
             <div className="flex items-center gap-2 text-sm flex-wrap">
-              <span className="bg-gray-100 rounded-full px-3 py-1 font-semibold text-gray-700">
+              <span className="bg-[#F3F4F6] rounded-full px-3 py-1 font-semibold text-[#3B424B]">
                 {totalInFile} en el {fileType === "pdf" ? "PDF" : "archivo"}
               </span>
-              <span className="text-gray-300">·</span>
-              <span className="bg-emerald-100 text-emerald-800 rounded-full px-3 py-1 font-semibold">
+              <span className="text-[#68707C]">·</span>
+              <span className="bg-[#E6F4EA] text-[#1E7D3A] rounded-full px-3 py-1 font-semibold">
                 {matched.length} encontrados en el sistema
               </span>
-              <span className="text-gray-300">·</span>
+              <span className="text-[#68707C]">·</span>
               {notFound.length > 0 ? (
                 <a
                   href="#productos-nuevos"
-                  className="bg-blue-100 text-blue-800 rounded-full px-3 py-1 font-semibold hover:bg-blue-200 underline decoration-dotted"
+                  className="bg-[#E8F0FA] text-[#1A5FA8] rounded-full px-3 py-1 font-semibold hover:bg-blue-200 underline decoration-dotted"
                 >
                   {notFound.length} nuevos no cargados ↓
                 </a>
               ) : (
-                <span className="bg-blue-100 text-blue-800 rounded-full px-3 py-1 font-semibold">
+                <span className="bg-[#E8F0FA] text-[#1A5FA8] rounded-full px-3 py-1 font-semibold">
                   {notFound.length} nuevos no cargados
                 </span>
               )}
               {divideByUnits && (
                 <>
-                  <span className="text-gray-300">·</span>
-                  <span className="bg-gray-100 rounded-full px-3 py-1 font-semibold text-gray-700">
+                  <span className="text-[#68707C]">·</span>
+                  <span className="bg-[#F3F4F6] rounded-full px-3 py-1 font-semibold text-[#3B424B]">
                     {unitsResolvedCount} con unidades detectadas
                   </span>
                   {unitsUnresolvedCount > 0 && (
-                    <span className="bg-red-100 text-red-800 rounded-full px-3 py-1 font-semibold">
+                    <span className="bg-[#FCE8EE] text-[#9F1239] rounded-full px-3 py-1 font-semibold">
                       {unitsUnresolvedCount} sin detectar (revisar)
                     </span>
                   )}
@@ -1209,7 +1210,7 @@ export default function ImportarPreciosPage() {
           {/* Controls */}
           <div className="flex gap-4 mb-4 items-end flex-wrap">
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
+              <label className="block text-xs font-medium text-[#5B6470] mb-1">
                 Columna de precio
               </label>
               <select
@@ -1271,7 +1272,7 @@ export default function ImportarPreciosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
+              <label className="block text-xs font-medium text-[#5B6470] mb-1">
                 Margen adicional (%)
               </label>
               <input
@@ -1285,7 +1286,7 @@ export default function ImportarPreciosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
+              <label className="block text-xs font-medium text-[#5B6470] mb-1">
                 Precio de venta fijo (nuevos)
               </label>
               <select
@@ -1301,7 +1302,7 @@ export default function ImportarPreciosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">
+              <label className="block text-xs font-medium text-[#5B6470] mb-1">
                 Proveedor (opcional)
               </label>
               <input
@@ -1351,7 +1352,7 @@ export default function ImportarPreciosPage() {
 
             {divideByUnits && (
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
+                <label className="block text-xs font-medium text-[#5B6470] mb-1">
                   Precio de lista
                 </label>
                 <select
@@ -1369,7 +1370,7 @@ export default function ImportarPreciosPage() {
               onClick={() => downloadBackupCsv(applicableMatched)}
               disabled={loading || applicableMatched.length === 0}
               title="Descarga el precio actual de los productos que se van a pisar, para poder restaurarlos si la importación sale mal"
-              className="border border-emerald-700 text-emerald-800 rounded px-4 py-2 text-sm font-medium disabled:opacity-50"
+              className="border border-emerald-700 text-[#1E7D3A] rounded px-4 py-2 text-sm font-medium disabled:opacity-50"
             >
               Descargar respaldo (CSV)
             </button>
@@ -1377,7 +1378,7 @@ export default function ImportarPreciosPage() {
             <button
               onClick={applyPrices}
               disabled={loading || applicableMatched.length === 0}
-              className="bg-emerald-700 text-white rounded px-5 py-2 font-medium disabled:opacity-50"
+              className="bg-[#186A31] text-white rounded px-5 py-2 font-medium disabled:opacity-50"
             >
               {loading
                 ? loadingMsg
@@ -1390,20 +1391,20 @@ export default function ImportarPreciosPage() {
               onClick={assignSupplierOnly}
               disabled={loading || matched.length === 0 || !supplierName.trim()}
               title={!supplierName.trim() ? "Elegí o escribí un proveedor primero" : undefined}
-              className="bg-white border border-blue-700 text-blue-700 rounded px-5 py-2 font-medium disabled:opacity-50"
+              className="bg-white border border-blue-700 text-[#1A5FA8] rounded px-5 py-2 font-medium disabled:opacity-50"
             >
               {loading ? loadingMsg : `Asignar proveedor sin tocar precios (${matched.length})`}
             </button>
           </div>
 
           {assignSummary && (
-            <p className="text-xs text-blue-700 mb-2">
-              ✅ Proveedor asignado a {assignSummary.updated} producto(s) — los precios no se modificaron.
+            <p className="text-xs text-[#1A5FA8] mb-2">
+              Proveedor asignado a {assignSummary.updated} producto(s) — los precios no se modificaron.
             </p>
           )}
 
           {updateNames && (
-            <p className="text-xs text-amber-600 mb-2">
+            <p className="text-xs text-[#8A5300] mb-2">
               "Actualizar también el nombre" está activo: al aplicar, el nombre de cada producto
               encontrado se va a pisar con el "Nombre en {fileType === "pdf" ? "PDF" : "archivo"}"
               de la tabla de abajo (solo si esa columna no viene vacía para esa fila).
@@ -1411,20 +1412,20 @@ export default function ImportarPreciosPage() {
           )}
 
           {divideByUnits && unitsExcludedCount > 0 && (
-            <p className="text-xs text-red-700 mb-2 font-medium">
-              ⚠️ {unitsExcludedCount} producto(s) sin unidades detectadas — no se van a aplicar
+            <p className="text-xs text-[#9F1239] mb-2 font-medium">
+              {unitsExcludedCount} producto(s) sin unidades detectadas — no se van a aplicar
               hasta que corrijas la columna "Unidades" en la tabla de abajo (o los cargues aparte).
             </p>
           )}
 
           {zeroPriceMatchedCount > 0 && (
-            <p className="text-xs text-red-700 mb-2 font-medium">
-              ⚠️ {zeroPriceMatchedCount} producto(s) quedarían en $0,00 (precio vacío o no reconocido
+            <p className="text-xs text-[#9F1239] mb-2 font-medium">
+              {zeroPriceMatchedCount} producto(s) quedarían en $0,00 (precio vacío o no reconocido
               en el archivo) — no se van a aplicar. Revisá esas filas en el Excel.
             </p>
           )}
 
-          <p className="text-xs text-gray-500 mb-4">
+          <p className="text-xs text-[#5B6470] mb-4">
             {margin > 0
               ? `Margen aplicado: ${margin}% — el precio de venta se calcula como precio de lista × ${(1 + margin / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`
               : "Sin margen aplicado — el precio de venta es igual al precio de lista."}
@@ -1435,18 +1436,18 @@ export default function ImportarPreciosPage() {
           {notFound.length > 0 && (
             <div id="productos-nuevos" className="border rounded bg-white overflow-hidden mb-6 scroll-mt-4">
               {/* Header con toggle de expandir/colapsar */}
-              <div className="bg-blue-50 border-b px-4 py-3">
+              <div className="bg-[#E8F0FA] border-b px-4 py-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <button
                     onClick={() => setIsNewExpanded((v) => !v)}
-                    className="flex items-center gap-2 text-sm font-semibold text-blue-800 hover:text-blue-900 select-none"
+                    className="flex items-center gap-2 text-sm font-semibold text-[#1A5FA8] hover:text-blue-900 select-none"
                   >
                     <span className="text-xs">{isNewExpanded ? "▼" : "▶"}</span>
                     Productos nuevos no cargados ({notFound.length})
                   </button>
                   {isNewExpanded && (
                     <div className="flex items-center gap-3 flex-wrap">
-                      <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none text-blue-700">
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none text-[#1A5FA8]">
                         <input
                           type="checkbox"
                           checked={allNewSelected}
@@ -1461,7 +1462,7 @@ export default function ImportarPreciosPage() {
                         Seleccionar todos
                       </label>
                       {selectedNew.size > 0 && (
-                        <span className="text-xs text-blue-600">{selectedNew.size} seleccionados</span>
+                        <span className="text-xs text-[#1A5FA8]">{selectedNew.size} seleccionados</span>
                       )}
                       <button
                         onClick={handleAddNew}
@@ -1481,8 +1482,8 @@ export default function ImportarPreciosPage() {
                 <>
               {/* Resultado inline del agregar */}
               {addSummary && (
-                <div className="bg-green-50 border-b px-4 py-2 text-sm text-green-800 flex items-center gap-2">
-                  <span>✅</span>
+                <div className="bg-[#E6F4EA] border-b px-4 py-2 text-sm text-[#1E7D3A] flex items-center gap-2">
+                  <Icon name="check" size={16} />
                   <span>
                     {addSummary.created > 0 && `${addSummary.created} producto(s) creado(s)`}
                     {addSummary.created > 0 && addSummary.updated > 0 && " · "}
@@ -1493,15 +1494,15 @@ export default function ImportarPreciosPage() {
               )}
 
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-600 border-b">
+                <thead className="bg-[#F7F8FA] text-xs text-[#5B6470] border-b">
                   <tr>
                     <th className="p-2 w-8"></th>
                     <th className="p-2 text-left">Código de barras</th>
                     <th className="p-2 text-left">Nombre</th>
-                    {!divideByUnits && <th className="p-2 text-right text-gray-400">Costo</th>}
-                    {divideByUnits && <th className="p-2 text-right text-gray-400">Precio bulto</th>}
+                    {!divideByUnits && <th className="p-2 text-right text-[#68707C]">Costo</th>}
+                    {divideByUnits && <th className="p-2 text-right text-[#68707C]">Precio bulto</th>}
                     {divideByUnits && <th className="p-2 text-center">Unidades</th>}
-                    {divideByUnits && <th className="p-2 text-right text-gray-400">Costo unitario</th>}
+                    {divideByUnits && <th className="p-2 text-right text-[#68707C]">Costo unitario</th>}
                     <th className="p-2 text-right">
                       Precio de venta {margin > 0 ? `(costo + ${margin}%)` : "(sin margen)"}
                     </th>
@@ -1517,7 +1518,7 @@ export default function ImportarPreciosPage() {
                       <tr
                         key={nf.sku}
                         className={`border-t ${
-                          disabledForUnits ? "bg-red-50" : isSelected ? "bg-blue-50" : "hover:bg-gray-50"
+                          disabledForUnits ? "bg-[#FCE8EE]" : isSelected ? "bg-[#E8F0FA]" : "hover:bg-[#F7F8FA]"
                         }`}
                       >
                         <td className="p-2 text-center">
@@ -1535,12 +1536,12 @@ export default function ImportarPreciosPage() {
                             className="w-4 h-4"
                           />
                         </td>
-                        <td className="p-2 font-mono text-xs text-gray-700">
+                        <td className="p-2 font-mono text-xs text-[#3B424B]">
                           <div className="flex items-center gap-1.5">
                             {nf.sku}
                             {nf.sinExistencia && (
                               <span
-                                className="rounded-full bg-blue-100 text-blue-700 px-1.5 py-0.5 text-[10px] font-semibold font-sans"
+                                className="rounded-full bg-[#E8F0FA] text-[#1A5FA8] px-1.5 py-0.5 text-[10px] font-semibold font-sans"
                                 title="El proveedor marcó esta línea como Sin Existencia (S/E) — no afecta la carga"
                               >
                                 S/E
@@ -1560,12 +1561,12 @@ export default function ImportarPreciosPage() {
                           />
                         </td>
                         {!divideByUnits && (
-                          <td className="p-2 text-right text-gray-400 text-xs">
+                          <td className="p-2 text-right text-[#68707C] text-xs">
                             {nf.costNet > 0 ? `$${fmt(nf.costNet)}` : "—"}
                           </td>
                         )}
                         {divideByUnits && (
-                          <td className="p-2 text-right text-gray-400 text-xs">${fmt(nf.rawBulkPrice)}</td>
+                          <td className="p-2 text-right text-[#68707C] text-xs">${fmt(nf.rawBulkPrice)}</td>
                         )}
                         {divideByUnits && (
                           <td className="p-2 text-center">
@@ -1577,16 +1578,16 @@ export default function ImportarPreciosPage() {
                               onChange={(e) => handleUnitOverrideChange(nf.sku, e.target.value)}
                               placeholder="?"
                               className={`border rounded px-2 py-1 w-16 text-center text-sm ${
-                                nf.unitsUnresolved ? "border-red-500 text-red-700 bg-white" : ""
+                                nf.unitsUnresolved ? "border-red-500 text-[#9F1239] bg-white" : ""
                               }`}
                             />
                             {nf.unitsUnresolved && (
-                              <div className="text-[10px] text-red-600 mt-0.5">sin detectar</div>
+                              <div className="text-[10px] text-[#9F1239] mt-0.5">sin detectar</div>
                             )}
                           </td>
                         )}
                         {divideByUnits && (
-                          <td className="p-2 text-right text-gray-400 text-xs">${fmt(nf.costNet)}</td>
+                          <td className="p-2 text-right text-[#68707C] text-xs">${fmt(nf.costNet)}</td>
                         )}
                         <td className="p-2 text-right">
                           <input
@@ -1610,7 +1611,7 @@ export default function ImportarPreciosPage() {
                             }`}
                           />
                           {hasFixedSalePrice && (
-                            <div className="text-[10px] text-emerald-600 mt-0.5">fijo del archivo</div>
+                            <div className="text-[10px] text-[#1E7D3A] mt-0.5">fijo del archivo</div>
                           )}
                         </td>
                       </tr>
@@ -1626,16 +1627,16 @@ export default function ImportarPreciosPage() {
           {/* Matched products */}
           {matched.length > 0 && (
             <div className="border rounded bg-white overflow-auto mb-6">
-              <div className="bg-gray-50 px-4 py-2 border-b text-sm font-medium text-gray-700">
+              <div className="bg-[#F7F8FA] px-4 py-2 border-b text-sm font-medium text-[#3B424B]">
                 Productos encontrados en la base de datos ({matched.length})
               </div>
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-600">
+                <thead className="bg-[#F7F8FA] text-xs text-[#5B6470]">
                   <tr>
                     <th className="p-2 text-left">Producto (DB)</th>
                     <th className="p-2 text-left">Nombre en {fileType === "pdf" ? "PDF" : "archivo"}</th>
                     <th className="p-2 text-right">Precio actual</th>
-                    {divideByUnits && <th className="p-2 text-right text-gray-400">Precio bulto</th>}
+                    {divideByUnits && <th className="p-2 text-right text-[#68707C]">Precio bulto</th>}
                     {divideByUnits && <th className="p-2 text-center">Unidades</th>}
                     <th className="p-2 text-right">{divideByUnits ? "Costo unitario" : "Precio importado"}</th>
                     {margin > 0 && <th className="p-2 text-right">Precio final (+{margin}%)</th>}
@@ -1644,25 +1645,25 @@ export default function ImportarPreciosPage() {
                 </thead>
                 <tbody>
                   {matched.map((m) => (
-                    <tr key={m.sku} className={`border-t hover:bg-gray-50 ${m.unitsUnresolved || m.finalPrice <= 0 ? "bg-red-50" : ""}`}>
+                    <tr key={m.sku} className={`border-t hover:bg-[#F7F8FA] ${m.unitsUnresolved || m.finalPrice <= 0 ? "bg-[#FCE8EE]" : ""}`}>
                       <td className="p-2">
                         <div className="font-medium flex items-center gap-1.5">
                           {m.dbName}
                           {m.sinExistencia && (
                             <span
-                              className="rounded-full bg-blue-100 text-blue-700 px-1.5 py-0.5 text-[10px] font-semibold"
+                              className="rounded-full bg-[#E8F0FA] text-[#1A5FA8] px-1.5 py-0.5 text-[10px] font-semibold"
                               title="El proveedor marcó esta línea como Sin Existencia (S/E) — no afecta la carga"
                             >
                               S/E
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-gray-500">{m.sku}</div>
+                        <div className="text-xs text-[#5B6470]">{m.sku}</div>
                       </td>
-                      <td className="p-2 text-gray-500 text-xs">{m.sourceName || "—"}</td>
+                      <td className="p-2 text-[#5B6470] text-xs">{m.sourceName || "—"}</td>
                       <td className="p-2 text-right">${fmt(m.currentPrice)}</td>
                       {divideByUnits && (
-                        <td className="p-2 text-right text-gray-400 text-xs">${fmt(m.rawBulkPrice)}</td>
+                        <td className="p-2 text-right text-[#68707C] text-xs">${fmt(m.rawBulkPrice)}</td>
                       )}
                       {divideByUnits && (
                         <td className="p-2 text-center">
@@ -1674,11 +1675,11 @@ export default function ImportarPreciosPage() {
                             onChange={(e) => handleUnitOverrideChange(m.sku, e.target.value)}
                             placeholder="?"
                             className={`border rounded px-2 py-1 w-16 text-center text-sm ${
-                              m.unitsUnresolved ? "border-red-500 text-red-700 bg-white" : ""
+                              m.unitsUnresolved ? "border-red-500 text-[#9F1239] bg-white" : ""
                             }`}
                           />
                           {m.unitsUnresolved && (
-                            <div className="text-[10px] text-red-600 mt-0.5">sin detectar</div>
+                            <div className="text-[10px] text-[#9F1239] mt-0.5">sin detectar</div>
                           )}
                         </td>
                       )}
@@ -1688,7 +1689,7 @@ export default function ImportarPreciosPage() {
                       )}
                       <td
                         className={`p-2 text-right font-semibold ${
-                          m.diffPct > 0 ? "text-red-600" : m.diffPct < 0 ? "text-emerald-600" : "text-gray-400"
+                          m.diffPct > 0 ? "text-[#9F1239]" : m.diffPct < 0 ? "text-[#1E7D3A]" : "text-[#68707C]"
                         }`}
                       >
                         {m.diffPct > 0 ? "+" : ""}{m.diffPct}%
@@ -1701,7 +1702,7 @@ export default function ImportarPreciosPage() {
           )}
 
           {notFound.length === 0 && matched.length === 0 && (
-            <p className="text-gray-500 text-sm">
+            <p className="text-[#5B6470] text-sm">
               No se encontraron productos. Verificá las columnas detectadas.
             </p>
           )}
@@ -1711,48 +1712,48 @@ export default function ImportarPreciosPage() {
       {/* ── Step: Done ─────────────────────────────────────────────────── */}
       {step === "done" && applySummary && (
         <div className="max-w-lg border rounded-lg p-6 bg-white">
-          <div className="text-5xl mb-4 text-center">✅</div>
+          <div className="mb-4 flex justify-center text-[#1E7D3A]"><Icon name="check" size={44} /></div>
           <h2 className="text-xl font-semibold text-center mb-6">Importación completada</h2>
 
           <div className="space-y-3 mb-6">
             <div className="flex justify-between items-center py-2 border-b">
-              <span className="text-gray-600">Precios actualizados</span>
-              <span className="font-bold text-emerald-700 text-lg">{applySummary.updated}</span>
+              <span className="text-[#5B6470]">Precios actualizados</span>
+              <span className="font-bold text-[#1E7D3A] text-lg">{applySummary.updated}</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b">
-              <span className="text-gray-600">No encontrados (sin cambios)</span>
-              <span className="font-bold text-amber-600 text-lg">{applySummary.notFound}</span>
+              <span className="text-[#5B6470]">No encontrados (sin cambios)</span>
+              <span className="font-bold text-[#8A5300] text-lg">{applySummary.notFound}</span>
             </div>
             {applySummary.supplierAssigned !== undefined && (
               <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-gray-600">Proveedor asignado</span>
-                <span className="font-bold text-blue-700 text-lg">{applySummary.supplierAssigned}</span>
+                <span className="text-[#5B6470]">Proveedor asignado</span>
+                <span className="font-bold text-[#1A5FA8] text-lg">{applySummary.supplierAssigned}</span>
               </div>
             )}
             {applySummary.unitsSkipped !== undefined && (
               <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-gray-600">Sin unidades detectadas (no aplicados)</span>
-                <span className="font-bold text-red-600 text-lg">{applySummary.unitsSkipped}</span>
+                <span className="text-[#5B6470]">Sin unidades detectadas (no aplicados)</span>
+                <span className="font-bold text-[#9F1239] text-lg">{applySummary.unitsSkipped}</span>
               </div>
             )}
             {applySummary.zeroPriceSkipped !== undefined && (
               <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-gray-600">En $0,00 (no aplicados)</span>
-                <span className="font-bold text-red-600 text-lg">{applySummary.zeroPriceSkipped}</span>
+                <span className="text-[#5B6470]">En $0,00 (no aplicados)</span>
+                <span className="font-bold text-[#9F1239] text-lg">{applySummary.zeroPriceSkipped}</span>
               </div>
             )}
             {addSummary && (addSummary.created > 0 || addSummary.updated > 0) && (
               <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-gray-600">Productos nuevos agregados</span>
-                <span className="font-bold text-blue-700 text-lg">
+                <span className="text-[#5B6470]">Productos nuevos agregados</span>
+                <span className="font-bold text-[#1A5FA8] text-lg">
                   {addSummary.created + addSummary.updated}
                 </span>
               </div>
             )}
             {applySummary.errors.length > 0 && (
               <div className="py-2 border-b">
-                <span className="text-gray-600">Errores ({applySummary.errors.length})</span>
-                <ul className="mt-1 text-xs text-red-600 space-y-1">
+                <span className="text-[#5B6470]">Errores ({applySummary.errors.length})</span>
+                <ul className="mt-1 text-xs text-[#9F1239] space-y-1">
                   {applySummary.errors.slice(0, 5).map((e, i) => (
                     <li key={i}>{e}</li>
                   ))}

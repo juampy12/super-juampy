@@ -1,4 +1,5 @@
 "use client";
+import { formatARS } from "@/lib/format";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -48,10 +49,7 @@ function calcFinalPrice(costNet: number, vatRate: number, markupRate: number) {
 }
 
 function formatMoney(value: number) {
-  return `$${Number(value || 0).toLocaleString("es-AR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatARS(value);
 }
 
 // Solo informativo: cuánto del precio final corresponde a IVA, asumiendo
@@ -493,20 +491,20 @@ export default function ProductsPage() {
     <div className="mx-auto max-w-6xl p-3 sm:p-4">
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">Precios</h1>
-        <Link href="/proveedores" className="text-sm text-blue-700 underline">
+        <Link href="/proveedores" className="text-sm text-[#1A5FA8] underline">
           Administrar proveedores →
         </Link>
       </div>
 
-      <p className="mb-4 max-w-3xl text-sm text-neutral-600">
+      <p className="mb-4 max-w-3xl text-sm text-[#5B6470]">
         Los precios son únicos para todas las sucursales. El precio sugerido es solo una referencia calculada con
         costo, IVA y margen; el POS sigue cobrando el precio final.
       </p>
 
       <div className="grid gap-3 mb-4 sm:grid-cols-2 lg:flex lg:items-end lg:flex-wrap">
         <div className="flex w-full flex-col gap-1 lg:w-auto">
-          <label className="text-xs text-neutral-500">
-            Sucursal <span className="text-neutral-400">— filtra la lista (los precios aplican a todas)</span>
+          <label className="text-xs text-[#5B6470]">
+            Sucursal <span className="text-[#68707C]">— filtra la lista (los precios aplican a todas)</span>
           </label>
           <select
             className="w-full border rounded px-3 py-3 sm:py-2 lg:w-auto"
@@ -533,7 +531,7 @@ export default function ProductsPage() {
         </div>
 
         <div className="flex w-full flex-col gap-1 lg:w-auto">
-          <label className="text-xs text-neutral-500">Proveedor</label>
+          <label className="text-xs text-[#5B6470]">Proveedor</label>
           <select
             className="w-full border rounded px-3 py-3 sm:py-2 lg:w-auto"
             value={supplierId}
@@ -558,14 +556,14 @@ export default function ProductsPage() {
         />
 
         <button
-          className="bg-black text-white rounded px-4 py-3 disabled:opacity-50 sm:py-2"
+          className="bg-[#1A5FA8] text-white rounded px-4 py-3 disabled:opacity-50 sm:py-2"
           onClick={runNormalSearch}
           disabled={loading || !storeId}
         >
           {loading ? "Cargando..." : "Buscar"}
         </button>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-1 lg:border-0 lg:bg-transparent lg:p-0">
+        <div className="flex items-center justify-between gap-2 rounded-md border bg-white p-1 lg:border-0 lg:bg-transparent lg:p-0">
           <button
             className="bg-gray-200 rounded px-3 py-2 disabled:opacity-50"
             onClick={goPrevPage}
@@ -575,7 +573,7 @@ export default function ProductsPage() {
             ◀
           </button>
 
-          <span className="text-sm text-gray-700">
+          <span className="text-sm text-[#3B424B]">
             Página <b>{safePage + 1}</b>
           </span>
 
@@ -590,7 +588,7 @@ export default function ProductsPage() {
         </div>
 
         <button
-          className="bg-emerald-700 text-white rounded px-4 py-3 disabled:opacity-50 sm:py-2"
+          className="bg-[#186A31] text-white rounded px-4 py-3 disabled:opacity-50 sm:py-2"
           onClick={saveAll}
           disabled={dirtyCount === 0 || loading}
         >
@@ -598,7 +596,7 @@ export default function ProductsPage() {
         </button>
 
         <button
-          className="border rounded px-4 py-3 text-gray-700 disabled:opacity-50 sm:py-2"
+          className="border rounded px-4 py-3 text-[#3B424B] disabled:opacity-50 sm:py-2"
           onClick={discardAll}
           disabled={dirtyCount === 0 || loading}
           title="Vuelve todas las filas editadas a los valores guardados, sin guardar"
@@ -609,8 +607,8 @@ export default function ProductsPage() {
         <span
           className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold sm:self-center ${
             dirtyCount > 0
-              ? "border border-amber-300 bg-amber-100 text-amber-800"
-              : "text-gray-500"
+              ? "border border-[#F0C46C] bg-[#FFF1D6] text-[#8A5300]"
+              : "text-[#5B6470]"
           }`}
         >
           {dirtyCount === 0
@@ -618,13 +616,13 @@ export default function ProductsPage() {
             : `${dirtyCount} cambio${dirtyCount === 1 ? "" : "s"} pendiente${dirtyCount === 1 ? "" : "s"}`}
           {dirtyCount > 0 && (
             <>
-              <span className="text-emerald-700">↑ {changesSummary.up}</span>
-              <span className="text-red-600">↓ {changesSummary.down}</span>
+              <span className="text-[#1E7D3A]">↑ {changesSummary.up}</span>
+              <span className="text-[#9F1239]">↓ {changesSummary.down}</span>
             </>
           )}
         </span>
 
-        <span className="text-sm text-gray-600 sm:self-center">
+        <span className="text-sm text-[#5B6470] sm:self-center">
           Mostrando {filteredRows.length === 0 ? 0 : safePage * pageSize + 1}–
           {Math.min((safePage + 1) * pageSize, filteredRows.length)} de {filteredRows.length} visibles
           {selectedSupplierLabel && ` · Proveedor: ${selectedSupplierLabel} (${filteredRows.length})`}
@@ -632,28 +630,28 @@ export default function ProductsPage() {
       </div>
 
       <div className="mb-1 grid grid-cols-2 gap-3 md:grid-cols-5">
-        <div className="rounded-2xl border bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Productos</div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470]">Productos</div>
           <div className="text-2xl font-semibold">{globalStats.total}</div>
         </div>
-        <div className="rounded-2xl border bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Manuales</div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470]">Manuales</div>
           <div className="text-2xl font-semibold">{globalStats.manual}</div>
         </div>
-        <div className="rounded-2xl border bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Sin costo</div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470]">Sin costo</div>
           <div className="text-2xl font-semibold">{globalStats.noCost}</div>
         </div>
-        <div className="rounded-2xl border bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Sin margen</div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470]">Sin margen</div>
           <div className="text-2xl font-semibold">{globalStats.noMargin}</div>
         </div>
-        <div className="rounded-2xl border bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Bajo costo</div>
-          <div className="text-2xl font-semibold text-red-600">{globalStats.belowCost}</div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="text-xs uppercase tracking-wide text-[#5B6470]">Bajo costo</div>
+          <div className="text-2xl font-semibold text-[#9F1239]">{globalStats.belowCost}</div>
         </div>
       </div>
-      <p className="mb-4 text-xs text-neutral-500">Totales del catálogo completo — no cambian al paginar ni al buscar.</p>
+      <p className="mb-4 text-xs text-[#5B6470]">Totales del catálogo completo — no cambian al paginar ni al buscar.</p>
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {[
@@ -669,8 +667,8 @@ export default function ProductsPage() {
             key={value}
             type="button"
             onClick={() => setViewFilter(value)}
-            className={`shrink-0 rounded-xl border px-3 py-2 text-sm font-medium ${
-              viewFilter === value ? "bg-black text-white" : "bg-white hover:bg-neutral-50"
+            className={`shrink-0 rounded-md border px-3 py-2 text-sm font-medium ${
+              viewFilter === value ? "bg-[#1A5FA8] text-white" : "bg-white hover:bg-[#F7F8FA]"
             }`}
           >
             {label}
@@ -680,7 +678,7 @@ export default function ProductsPage() {
 
       <div className="space-y-3 md:hidden">
         {pageRows.length === 0 ? (
-          <div className="rounded-2xl border bg-white p-4 text-sm text-gray-600">
+          <div className="rounded-lg border bg-white p-4 text-sm text-[#5B6470]">
             No hay resultados para esta búsqueda.
           </div>
         ) : (
@@ -711,7 +709,7 @@ export default function ProductsPage() {
 
       <div className="hidden border rounded bg-white overflow-auto md:block">
         <table className="min-w-[860px] w-full text-sm">
-          <thead className="bg-gray-50 sticky top-0">
+          <thead className="bg-[#F7F8FA] sticky top-0">
             <tr>
               <th className="p-1.5 text-left">Nombre</th>
               <th className="p-1.5">SKU</th>
@@ -753,7 +751,7 @@ export default function ProductsPage() {
 
             {pageRows.length === 0 && (
               <tr>
-                <td className="p-4 text-gray-600" colSpan={7}>
+                <td className="p-4 text-[#5B6470]" colSpan={7}>
                   No hay resultados para esta búsqueda.
                 </td>
               </tr>
@@ -841,24 +839,24 @@ function PriceMobileCard({
   }, [cost, vat, margin, useFinalPrice, finalManual, unitsCaseFixed]);
 
   return (
-    <article className={`rounded-2xl border bg-white p-3 shadow-sm ${isDirty ? "border-amber-300 bg-amber-50" : ""} ${belowCost ? "border-red-300 bg-red-50" : ""}`}>
+    <article className={`rounded-lg border bg-white p-3 ${isDirty ? "border-[#F0C46C] bg-[#FFF1D6]" : ""} ${belowCost ? "border-[#F3B8C9] bg-[#FCE8EE]" : ""}`}>
       <div className="space-y-1">
         <div className="font-semibold leading-snug">{row.name}</div>
-        <div className="text-xs text-neutral-500">SKU: {row.sku ?? "-"}</div>
+        <div className="text-xs text-[#5B6470]">SKU: {row.sku ?? "-"}</div>
         <div className="flex flex-wrap gap-1 pt-1">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${useFinalPrice ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"}`}>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${useFinalPrice ? "bg-[#E8F0FA] text-[#1A5FA8]" : "bg-[#E6F4EA] text-[#1E7D3A]"}`}>
             {useFinalPrice ? "Manual" : "Calculado"}
           </span>
-          {noCost && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">Sin costo</span>}
-          {noMargin && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">Sin margen</span>}
-          {belowCost && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">Bajo costo</span>}
-          {isDirty && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-700">Sin guardar</span>}
+          {noCost && <span className="rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-medium text-[#8A5300]">Sin costo</span>}
+          {noMargin && <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#5B6470]">Sin margen</span>}
+          {belowCost && <span className="rounded-full bg-[#FCE8EE] px-2 py-0.5 text-[11px] font-medium text-[#9F1239]">Bajo costo</span>}
+          {isDirty && <span className="rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-medium text-[#8A5300]">Sin guardar</span>}
           {isDirty && (
             <button
               type="button"
               onClick={onRevert}
               title="Volver esta fila a los valores guardados"
-              className="rounded-full border border-orange-300 px-2 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-50"
+              className="rounded-full border border-[#F0C46C] px-2 py-0.5 text-[11px] font-medium text-[#8A5300] hover:bg-orange-50"
             >
               ↺ Deshacer
             </button>
@@ -867,7 +865,7 @@ function PriceMobileCard({
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <label className="text-xs text-neutral-600">
+        <label className="text-xs text-[#5B6470]">
           Costo
           <input
             ref={firstRow ? firstInputRef : undefined}
@@ -877,7 +875,7 @@ function PriceMobileCard({
             onChange={(e) => { setCost(n(e.target.value, 0)); setUseFinalPrice(false); }}
           />
         </label>
-        <label className="text-xs text-neutral-600">
+        <label className="text-xs text-[#5B6470]">
           IVA %
           <input
             className="mt-1 w-full rounded-lg border px-2 py-2 text-right text-sm"
@@ -886,7 +884,7 @@ function PriceMobileCard({
             onChange={(e) => { setVat(n(e.target.value, 21)); setUseFinalPrice(false); }}
           />
         </label>
-        <label className="text-xs text-neutral-600">
+        <label className="text-xs text-[#5B6470]">
           Margen %
           <input
             className="mt-1 w-full rounded-lg border px-2 py-2 text-right text-sm"
@@ -898,14 +896,14 @@ function PriceMobileCard({
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-neutral-50 p-2">
-          <div className="text-[11px] uppercase tracking-wide text-neutral-500">Sugerido</div>
+        <div className="rounded-md bg-[#F7F8FA] p-2">
+          <div className="text-[11px] uppercase tracking-wide text-[#5B6470]">Sugerido</div>
           <div className="font-semibold">{formatMoney(calcPrice)}</div>
         </div>
-        <label className="rounded-xl bg-neutral-50 p-2 text-[11px] uppercase tracking-wide text-neutral-500">
+        <label className="rounded-md bg-[#F7F8FA] p-2 text-[11px] uppercase tracking-wide text-[#5B6470]">
           Precio final
           <input
-            className={`mt-1 w-full rounded-lg border px-2 py-2 text-right text-base font-semibold ${belowCost ? "border-red-400 bg-red-50 text-red-700" : ""}`}
+            className={`mt-1 w-full rounded-lg border px-2 py-2 text-right text-base font-semibold ${belowCost ? "border-red-400 bg-[#FCE8EE] text-[#9F1239]" : ""}`}
             inputMode="decimal"
             value={shownPrice}
             onChange={(e) => { setFinalManual(n(e.target.value, 0)); setUseFinalPrice(true); }}
@@ -913,7 +911,7 @@ function PriceMobileCard({
         </label>
       </div>
 
-      <div className="mt-2 text-xs text-neutral-500">IVA incluido: {formatMoney(calcIvaIncluido(shownPrice))}</div>
+      <div className="mt-2 text-xs text-[#5B6470]">IVA incluido: {formatMoney(calcIvaIncluido(shownPrice))}</div>
     </article>
   );
 }
@@ -997,37 +995,37 @@ function RowLine({
   }, [cost, vat, margin, useFinalPrice, finalManual, unitsCaseFixed]);
 
   return (
-    <tr className={`${isDirty ? "bg-amber-50" : ""} ${belowCost ? "bg-red-50" : ""}`}>
+    <tr className={`${isDirty ? "bg-[#FFF1D6]" : ""} ${belowCost ? "bg-[#FCE8EE]" : ""}`}>
       <td className="p-1.5">
         <div className="font-medium">{row.name}</div>
         <div className="mt-1 flex flex-wrap gap-1">
           {useFinalPrice && (
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+            <span className="rounded-full bg-[#E8F0FA] px-2 py-0.5 text-[11px] font-medium text-[#1A5FA8]">
               Manual
             </span>
           )}
           {!useFinalPrice && (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+            <span className="rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[11px] font-medium text-[#1E7D3A]">
               Calculado
             </span>
           )}
           {noCost && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+            <span className="rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-medium text-[#8A5300]">
               Sin costo
             </span>
           )}
           {noMargin && (
-            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#5B6470]">
               Sin margen
             </span>
           )}
           {belowCost && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">
+            <span className="rounded-full bg-[#FCE8EE] px-2 py-0.5 text-[11px] font-medium text-[#9F1239]">
               Bajo costo
             </span>
           )}
           {isDirty && (
-            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-700">
+            <span className="rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-medium text-[#8A5300]">
               Sin guardar
             </span>
           )}
@@ -1036,14 +1034,14 @@ function RowLine({
               type="button"
               onClick={onRevert}
               title="Volver esta fila a los valores guardados"
-              className="rounded-full border border-orange-300 px-2 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-50"
+              className="rounded-full border border-[#F0C46C] px-2 py-0.5 text-[11px] font-medium text-[#8A5300] hover:bg-orange-50"
             >
               ↺ Deshacer
             </button>
           )}
         </div>
       </td>
-      <td className="p-1.5 text-neutral-600">{row.sku ?? "-"}</td>
+      <td className="p-1.5 text-[#5B6470]">{row.sku ?? "-"}</td>
 
       <td className="p-1.5 text-right">
         <input
@@ -1102,7 +1100,7 @@ function RowLine({
 
       <td className="p-1.5 text-right">
         <div className="font-semibold">{formatMoney(calcPrice)}</div>
-        <div className="text-[11px] text-neutral-500">
+        <div className="text-[11px] text-[#5B6470]">
           {noCost || noMargin ? "Faltan datos" : "Referencia"}
         </div>
       </td>
@@ -1111,7 +1109,7 @@ function RowLine({
         <input
           data-price-input="1"
           className={`border rounded px-2 py-1 w-24 text-right font-semibold ${
-            belowCost ? "border-red-400 bg-red-50 text-red-700" : ""
+            belowCost ? "border-red-400 bg-[#FCE8EE] text-[#9F1239]" : ""
           }`}
           value={shownPrice}
           onChange={(e) => {
@@ -1126,10 +1124,10 @@ function RowLine({
             }
           }}
         />
-        <div className={`text-[11px] mt-1 ${belowCost ? "text-red-600 font-medium" : "text-neutral-500"}`}>
+        <div className={`text-[11px] mt-1 ${belowCost ? "text-[#9F1239] font-medium" : "text-[#5B6470]"}`}>
           {belowCost ? "Revisar" : useFinalPrice ? "Manual" : "Auto"}
         </div>
-        <div className="text-[11px] text-neutral-400">
+        <div className="text-[11px] text-[#68707C]">
           IVA inc.: {formatMoney(calcIvaIncluido(shownPrice))} · Informativo
         </div>
       </td>

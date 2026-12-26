@@ -242,7 +242,7 @@ export default function EtiquetasPage() {
               límite de resultados — separado del buscador de al lado, que
               siempre tiene un tope de 40 (a propósito, para agregar de a
               uno) y NO respeta este filtro de proveedor/modo. */}
-          <div className="rounded-xl border-2 border-blue-200 bg-blue-50/60 p-3 space-y-2">
+          <div className="rounded-md border-2 border-[#B9CFE8] bg-blue-50/60 p-3 space-y-2">
             <div className="text-sm font-semibold text-blue-900">
               Generar etiquetas de todo el catálogo o de un proveedor
             </div>
@@ -304,7 +304,7 @@ export default function EtiquetasPage() {
             </label>
 
             <button
-              className="w-full px-4 py-2.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full px-4 py-2.5 rounded-lg bg-[#1A5FA8] text-white font-semibold hover:bg-[#154C87] disabled:opacity-60 flex items-center justify-center gap-2"
               onClick={loadAllProducts}
               disabled={loadingAll || !storeId}
               title="Trae TODOS los productos que cumplan el filtro (sin límite de 40) y arma una etiqueta por cada uno"
@@ -315,7 +315,7 @@ export default function EtiquetasPage() {
           </div>
 
           {/* Agregar productos sueltos: buscador de a uno, capado a 40 */}
-          <div className="rounded-xl border bg-white p-3 space-y-2">
+          <div className="rounded-md border bg-white p-3 space-y-2">
             <div className="text-sm font-semibold">Agregar productos sueltos</div>
             <div className="flex gap-2">
               <input
@@ -326,25 +326,25 @@ export default function EtiquetasPage() {
                 onKeyDown={(e) => { if (e.key === "Enter") searchProducts(); }}
               />
               <button
-                className="px-4 py-2 rounded-lg bg-black text-white hover:bg-black/80 disabled:opacity-60 shrink-0"
+                className="px-4 py-2 rounded-lg bg-[#1A5FA8] text-white hover:bg-black/80 disabled:opacity-60 shrink-0"
                 onClick={searchProducts}
                 disabled={loading || !storeId}
               >
                 Buscar
               </button>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-[#5B6470]">
               Muestra hasta 40 resultados para agregar de a uno — no usa el filtro de proveedor de la izquierda.
             </p>
           </div>
         </div>
 
         {items.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-200 bg-red-50 px-4 py-3">
-            <div className="text-sm text-red-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border-2 border-[#F3B8C9] bg-[#FCE8EE] px-4 py-3">
+            <div className="text-sm text-[#9F1239]">
               <b>{totalLabels}</b> {totalLabels === 1 ? "etiqueta lista" : "etiquetas listas"} para imprimir
             </div>
-            <label className="flex items-center gap-2 text-sm text-red-900 cursor-pointer select-none">
+            <label className="flex items-center gap-2 text-sm text-[#9F1239] cursor-pointer select-none">
               <input
                 type="checkbox"
                 className="w-4 h-4"
@@ -368,31 +368,31 @@ export default function EtiquetasPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Search results */}
-          <div className="border rounded-xl bg-white overflow-hidden">
-            <div className="px-4 py-3 text-sm font-semibold bg-gray-50 border-b">
+          <div className="border rounded-md bg-white overflow-hidden">
+            <div className="px-4 py-3 text-sm font-semibold bg-[#F7F8FA] border-b">
               Resultados ({results.length}{results.length === 40 ? "+" : ""})
-              <span className="text-xs font-normal text-gray-500 ml-2">— clic para agregar, máx. 40</span>
+              <span className="text-xs font-normal text-[#5B6470] ml-2">— clic para agregar, máx. 40</span>
             </div>
             <div className="max-h-[480px] overflow-auto divide-y">
               {results.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-gray-500">
+                <p className="px-4 py-4 text-sm text-[#5B6470]">
                   {loading ? "Buscando…" : "Buscá un producto arriba"}
                 </p>
               ) : (
                 results.map((p) => (
                   <button
                     key={p.id}
-                    className="w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors"
+                    className="w-full text-left px-4 py-3 hover:bg-[#F7F8FA] transition-colors"
                     onClick={() => addProduct(p)}
                   >
                     <div className="font-medium text-sm">{p.name}</div>
-                    <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
+                    <div className="text-xs text-[#5B6470] mt-0.5 flex items-center gap-2">
                       <span>SKU {p.sku}</span>
                       {p.has_offer ? (
                         <>
                           <span className="line-through">${fmt(p.price)}</span>
-                          <span className="text-red-600 font-semibold">${fmt(p.effective_price)}</span>
-                          <span className="bg-red-100 text-red-700 text-xs px-1.5 py-0.5 rounded-full">OFERTA</span>
+                          <span className="text-[#9F1239] font-semibold">${fmt(p.effective_price)}</span>
+                          <span className="bg-[#FCE8EE] text-[#9F1239] text-xs px-1.5 py-0.5 rounded-full">OFERTA</span>
                         </>
                       ) : (
                         <span>${fmt(p.price)}</span>
@@ -405,12 +405,12 @@ export default function EtiquetasPage() {
           </div>
 
           {/* Label list */}
-          <div className="border rounded-xl bg-white overflow-hidden">
-            <div className="px-4 py-3 text-sm font-semibold bg-gray-50 border-b flex items-center justify-between">
+          <div className="border rounded-md bg-white overflow-hidden">
+            <div className="px-4 py-3 text-sm font-semibold bg-[#F7F8FA] border-b flex items-center justify-between">
               <span>Lista de etiquetas</span>
               {items.length > 0 && (
                 <button
-                  className="text-xs font-normal text-red-600 hover:text-red-800 flex items-center gap-1"
+                  className="text-xs font-normal text-[#9F1239] hover:text-red-800 flex items-center gap-1"
                   onClick={() => {
                     if (window.confirm(`¿Eliminar los ${items.length} producto${items.length === 1 ? "" : "s"} de la lista de etiquetas?`)) setItems([]);
                   }}
@@ -422,7 +422,7 @@ export default function EtiquetasPage() {
             </div>
             <div className="max-h-[480px] overflow-auto divide-y">
               {items.length === 0 ? (
-                <p className="px-4 py-4 text-sm text-gray-500">
+                <p className="px-4 py-4 text-sm text-[#5B6470]">
                   Agregá productos desde el panel izquierdo
                 </p>
               ) : (
@@ -430,11 +430,11 @@ export default function EtiquetasPage() {
                   <div key={item.product.id} className="px-4 py-3 flex items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-sm truncate">{item.product.name}</div>
-                      <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
+                      <div className="text-xs text-[#5B6470] mt-0.5 flex items-center gap-2">
                         {item.product.has_offer ? (
                           <>
                             <span className="line-through">${fmt(item.product.price)}</span>
-                            <span className="text-red-600 font-semibold">${fmt(item.product.effective_price)}</span>
+                            <span className="text-[#9F1239] font-semibold">${fmt(item.product.effective_price)}</span>
                           </>
                         ) : (
                           <span>${fmt(item.product.price)}</span>
@@ -443,7 +443,7 @@ export default function EtiquetasPage() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
-                        className="w-7 h-7 rounded-full border text-lg leading-none hover:bg-gray-100"
+                        className="w-7 h-7 rounded-full border text-lg leading-none hover:bg-[#F3F4F6]"
                         onClick={() => updateQty(item.product.id, item.qty - 1)}
                         disabled={item.qty <= 1}
                       >−</button>
@@ -456,11 +456,11 @@ export default function EtiquetasPage() {
                         className="w-12 text-center border rounded-lg py-1 text-sm"
                       />
                       <button
-                        className="w-7 h-7 rounded-full border text-lg leading-none hover:bg-gray-100"
+                        className="w-7 h-7 rounded-full border text-lg leading-none hover:bg-[#F3F4F6]"
                         onClick={() => updateQty(item.product.id, item.qty + 1)}
                       >+</button>
                       <button
-                        className="ml-1 w-7 h-7 rounded-full flex items-center justify-center bg-red-100 text-red-600 hover:bg-red-200 hover:text-red-800 transition-colors"
+                        className="ml-1 w-7 h-7 rounded-full flex items-center justify-center bg-[#FCE8EE] text-[#9F1239] hover:bg-red-200 hover:text-red-800 transition-colors"
                         onClick={() => removeItem(item.product.id)}
                         title="Quitar producto"
                       >
@@ -472,7 +472,7 @@ export default function EtiquetasPage() {
               )}
             </div>
             {items.length > 0 && (
-              <div className="px-4 py-3 border-t bg-gray-50 text-sm text-gray-600">
+              <div className="px-4 py-3 border-t bg-[#F7F8FA] text-sm text-[#5B6470]">
                 Total: <b>{totalLabels}</b> {totalLabels === 1 ? "etiqueta" : "etiquetas"} · 46×36mm, 32 por hoja A4
               </div>
             )}
