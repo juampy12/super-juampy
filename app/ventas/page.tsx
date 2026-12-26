@@ -2147,7 +2147,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
         <div className="sj-pos-strip" role="status">
           <Icon name="cloud-off" size={16} />
           <span><b>Sin conexión.</b> Podés seguir cobrando: las ventas se guardan en esta caja y se envían solas al volver internet.
-            {cacheSyncedAt && selectedStoreId ? ` Productos actualizados el ${new Date(cacheSyncedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.` : ""}</span>
+            {cacheSyncedAt && selectedStoreId ? ` Productos actualizados el ${new Date(cacheSyncedAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} h.` : ""}</span>
         </div>
       )}
 

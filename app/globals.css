@@ -301,8 +301,31 @@ span.sj-qty-v { width: auto; min-width: 44px; padding: 0 6px; }
   .sj-pos-atajos { display: none; }
   .sj-fk { height: 30px; padding: 0 8px; font-size: 12px; }
   .sj-fk-opt { display: none; }
+  .sj-montos { flex-wrap: nowrap; overflow-x: auto; }
+  .sj-montos button { padding: 0 9px; flex: none; }
 }
 @media (max-width: 1100px) { .sj-pos-table .w-\[112px\] { width: 92px; } .sj-pos-table .w-\[104px\] { width: 84px; } }
+/* Pantalla 1024×600 dentro de Chrome con barra de tareas (alto útil ≈ 475 px):
+   todo entra sin desplazar la página; Cobrar y Cancelar siempre a la vista. */
+@media (max-height: 560px) {
+  .sj-pos-root { min-height: 0; padding: 4px 8px 6px; gap: 4px; }
+  .sj-pos-ctx { min-height: 26px; font-size: 13px; }
+  .sj-pos-scan { padding: 6px; }
+  .sj-pos-scan-field { height: 38px; }
+  .sj-pos-table td { height: 34px; padding: 2px 6px; }
+  .sj-etiqueta { padding: 4px 12px; border-top-width: 6px; }
+  .sj-etiqueta-total { font-size: 40px; margin-top: 0; }
+  .sj-etiqueta-ahorro { margin-top: 0; }
+  .sj-pos-cobro-body { padding: 6px 12px; gap: 6px; }
+  .sj-medio { height: 30px; }
+  .sj-campo-box { height: 38px; }
+  .sj-campo-input, .sj-campo-valor { font-size: 21px; }
+  .sj-montos { flex-wrap: nowrap; overflow-x: auto; }
+  .sj-cobrar { height: 44px; }
+  .sj-pos-cobrar { padding: 0 12px 6px; }
+  .sj-fk { height: 28px; }
+  .sj-pos-fkeys { padding: 5px 8px; }
+}
 @media (min-width: 1700px) and (min-height: 900px) {
   .sj-pos-table td { height: 54px; }
   .sj-pos-name { font-size: 16px; }
