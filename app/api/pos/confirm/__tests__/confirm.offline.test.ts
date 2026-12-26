@@ -2,9 +2,9 @@
    Mocks mínimos de Supabase y de la sesión. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Fase 4: ventas offline ya cobradas. Nunca se rechazan por un cambio de
-// precio ni por un producto desactivado: se registran con los precios del
-// servidor a la hora de cobro y quedan marcadas para conciliar.
+// Fase 4.1: ventas offline ya cobradas. El importe de la venta es lo cobrado
+// (verificado contra el historial de precios); el precio vigente al
+// sincronizar queda como referencia. Nunca se pierden por un cambio de precio.
 
 const PIDS = vi.hoisted(() => ({
   ok: "11111111-1111-4111-8111-111111111111",
@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   rpcCalls: [] as Array<{ fn: string; args: any }>,
   offerTimes: [] as string[],
   offers: [] as Array<Record<string, unknown>>,
+  logs: [] as Array<Record<string, unknown>>,
+  existing: null as null | Record<string, unknown>,
 }));
 
 vi.mock("@/lib/session", async (orig) => {
@@ -38,10 +40,17 @@ vi.mock("@/lib/supabaseAdmin", () => {
       eq: () => q,
       lte: (_c: string, v: string) => { state.offerTimes.push(v); return q; },
       gte: () => q,
+      order: () => q,
       limit: () => q,
-      maybeSingle: () => Promise.resolve({ data: null, error: null }),
+      maybeSingle: () => Promise.resolve({ data: table === "sales" ? state.existing : null, error: null }),
       or: () => Promise.resolve({ data: state.offers.filter((o) => q._ids.includes(o.product_id as string)), error: null }),
-      then: (res: any) => res({ data: table === "products" ? products.filter((p) => q._ids.includes(p.id)) : [], error: null }),
+      then: (res: any) =>
+        res({
+          data: table === "products" ? products.filter((p) => q._ids.includes(p.id))
+            : table === "product_price_log" ? state.logs.filter((l) => q._ids.includes(l.product_id as string))
+            : [],
+          error: null,
+        }),
     };
     return q;
   };
@@ -65,60 +74,94 @@ function sale(items: unknown[], payment: unknown, extra: Record<string, unknown>
     body: JSON.stringify({ store_id: "s1", register_id: "r1", idempotency_key: KEY, items, payment, ...extra }),
   });
 }
-const offline = (soldAt = new Date(Date.now() - 3600_000).toISOString(), total = 2500) => ({ offline_resync: true, offline_sold_at: soldAt, total });
+const soldAt = () => new Date(Date.now() - 3600_000).toISOString();
+const offline = (at = soldAt(), total = 2500) => ({ offline_resync: true, offline_sold_at: at, total });
 
 beforeEach(() => {
   state.rpcCalls = [];
   state.offerTimes = [];
   state.offers = [];
+  state.existing = null;
+  // Historial: la gaseosa costaba $2.500 y subió a $3.000 hace 30 minutos.
+  state.logs = [
+    { product_id: PIDS.ok, created_at: new Date(Date.now() - 5 * 86400_000).toISOString(), old_price: 2000, new_price: 2500 },
+    { product_id: PIDS.ok, created_at: new Date(Date.now() - 30 * 60_000).toISOString(), old_price: 2500, new_price: 3000 },
+  ];
 });
 
-describe("Fase 4 — ventas offline", () => {
-  it("precio subió 20 % mientras estaba sin conexión: se registra (antes se rechazaba) y queda para conciliar", async () => {
-    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], { method: "efectivo", total_paid: 2500, breakdown: { cash: 2500 } }, offline()));
+describe("Fase 4.1 — importes de ventas offline", () => {
+  it("caso obligatorio: vendida offline a $2.500, hoy $3.000 → venta de $2.500, referencia $3.000, sin faltante ni marca", async () => {
+    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500, base_unit_price: 2500 }], { method: "efectivo", total_paid: 2500, breakdown: { cash: 2500 } }, offline()));
     expect(res.status).toBe(200);
-    const call = state.rpcCalls[0];
-    expect(call.fn).toBe("pos_confirm_sale");
-    expect(call.args.p_offline).toBe(true);
-    expect(call.args.p_items[0].unit_price).toBe(3000); // precio del servidor, nunca el del cliente
-    expect(call.args.p_client_total).toBe(2500);
-    expect(call.args.p_review_reasons).toEqual(expect.arrayContaining(["precio_distinto", "pago_incompleto"]));
-    expect((await res.json()).offline_review).toBe("pendiente");
+    const a = state.rpcCalls[0].args;
+    expect(state.rpcCalls[0].fn).toBe("pos_confirm_sale");
+    expect(a.p_items[0].unit_price).toBe(2500);
+    expect(a.p_items[0].reference_unit_price).toBe(3000);
+    expect(a.p_total).toBe(2500);
+    expect(a.p_reference_total).toBe(3000);
+    expect(a.p_review_reasons).toBeNull();
+    expect(typeof a.p_request_hash).toBe("string");
+  });
+
+  it("un precio que el producto nunca tuvo: se registra lo cobrado y queda para revisar", async () => {
+    await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 1000, base_unit_price: 1000 }], { method: "efectivo", total_paid: 1000, breakdown: { cash: 1000 } }, offline(undefined, 1000)));
+    const a = state.rpcCalls[0].args;
+    expect(a.p_items[0].unit_price).toBe(1000);
+    expect(a.p_review_reasons).toEqual(["precio_no_verificado"]);
+  });
+
+  it("faltante real de dinero (pagó menos que lo cobrado): pago_incompleto", async () => {
+    await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500, base_unit_price: 2500 }], { method: "efectivo", total_paid: 2000, breakdown: { cash: 2000 } }, offline()));
+    expect(state.rpcCalls[0].args.p_review_reasons).toEqual(["pago_incompleto"]);
   });
 
   it("producto desactivado después de cobrar: se registra y queda para conciliar", async () => {
-    const res = await POST(sale([{ product_id: PIDS.off, qty: 1, unit_price: 1000 }], { method: "efectivo", total_paid: 1000, breakdown: { cash: 1000 } }, offline(undefined, 1000)));
+    const res = await POST(sale([{ product_id: PIDS.off, qty: 1, unit_price: 1000, base_unit_price: 1000 }], { method: "efectivo", total_paid: 1000, breakdown: { cash: 1000 } }, offline(undefined, 1000)));
     expect(res.status).toBe(200);
     expect(state.rpcCalls[0].args.p_review_reasons).toEqual(["producto_inactivo"]);
   });
 
-  it("en vivo, el producto desactivado se sigue rechazando", async () => {
-    const res = await POST(sale([{ product_id: PIDS.off, qty: 1, unit_price: 1000 }], { method: "efectivo", total_paid: 1000, breakdown: { cash: 1000 } }));
-    expect(res.status).toBe(400);
+  it("en vivo, el producto desactivado y el faltante se siguen rechazando", async () => {
+    expect((await POST(sale([{ product_id: PIDS.off, qty: 1, unit_price: 1000 }], { method: "efectivo", total_paid: 1000, breakdown: { cash: 1000 } }))).status).toBe(400);
+    expect((await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], { method: "debito", total_paid: 2500, breakdown: { debit: 2500 } }))).status).toBe(400);
     expect(state.rpcCalls).toHaveLength(0);
   });
 
-  it("en vivo, un faltante sigue siendo rechazado", async () => {
-    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], { method: "debito", total_paid: 2500, breakdown: { debit: 2500 } }));
-    expect(res.status).toBe(400);
+  it("versión anterior de la app (offline_resync sin hora de cobro): se acepta pero SIEMPRE queda para revisar", async () => {
+    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], { method: "efectivo", total_paid: 2500, breakdown: { cash: 2500 } }, { offline_resync: true }));
+    expect(res.status).toBe(200);
+    expect(state.rpcCalls[0].args.p_review_reasons).toEqual(["sin_hora_de_cobro"]);
+    expect(state.rpcCalls[0].args.p_items[0].unit_price).toBe(2500);
   });
 
-  it("las ofertas se buscan a la hora en que se cobró, no a la de sincronizar", async () => {
-    const soldAt = new Date(Date.now() - 2 * 3600_000).toISOString();
-    await POST(sale([{ product_id: PIDS.promo, qty: 2, unit_price: 4000 }], { method: "efectivo", total_paid: 8000, breakdown: { cash: 8000 } }, offline(soldAt, 8000)));
-    expect(state.offerTimes[0]).toBe(soldAt);
-    expect(state.rpcCalls[0].args.p_declared_sold_at).toBe(soldAt);
+  it("offline_resync: true sin clave no saltea las reglas en vivo", async () => {
+    const req = new Request("http://local/api/pos/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ store_id: "s1", register_id: "r1", offline_resync: true, offline_sold_at: soldAt(), items: [{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], payment: { method: "efectivo", total_paid: 2500, breakdown: { cash: 2500 } } }),
+    });
+    expect((await POST(req)).status).toBe(400);
+    expect(state.rpcCalls).toHaveLength(0);
   });
 
-  it("hora de cobro de hace 10 días: las ofertas se miran a la hora actual y la base decide (queda para conciliar)", async () => {
-    const soldAt = new Date(Date.now() - 10 * 86400_000).toISOString();
-    await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 3000 }], { method: "efectivo", total_paid: 3000, breakdown: { cash: 3000 } }, offline(soldAt, 3000)));
-    expect(state.offerTimes[0]).not.toBe(soldAt);
-    expect(state.rpcCalls[0].args.p_declared_sold_at).toBe(soldAt);
+  it("las ofertas se buscan a la hora en que se cobró", async () => {
+    const at = new Date(Date.now() - 2 * 3600_000).toISOString();
+    await POST(sale([{ product_id: PIDS.promo, qty: 2, unit_price: 4000, base_unit_price: 4000 }], { method: "efectivo", total_paid: 8000, breakdown: { cash: 8000 } }, offline(at, 8000)));
+    expect(state.offerTimes[0]).toBe(at);
+    expect(state.rpcCalls[0].args.p_declared_sold_at).toBe(at);
   });
 
-  it("venta offline sin diferencias: no se marca", async () => {
-    await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 3000 }], { method: "efectivo", total_paid: 3000, breakdown: { cash: 3000 } }, offline(undefined, 3000)));
-    expect(state.rpcCalls[0].args.p_review_reasons).toBeNull();
+  it("la misma clave desde otra caja: 409 y no se registra nada", async () => {
+    state.existing = { id: "otra", store_id: "s1", register_id: "r9", request_hash: null, status: "confirmed", total: 100 };
+    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 3000 }], { method: "efectivo", total_paid: 3000, breakdown: { cash: 3000 } }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).key_reused).toBe(true);
+    expect(state.rpcCalls).toHaveLength(0);
+  });
+
+  it("la misma clave con otro contenido: 409", async () => {
+    state.existing = { id: "otra", store_id: "s1", register_id: "r1", request_hash: "huella-de-otra-venta", status: "confirmed", total: 100 };
+    const res = await POST(sale([{ product_id: PIDS.ok, qty: 1, unit_price: 3000 }], { method: "efectivo", total_paid: 3000, breakdown: { cash: 3000 } }));
+    expect(res.status).toBe(409);
   });
 });

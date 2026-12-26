@@ -6,7 +6,7 @@ import { isBlocked, recordFailure, resetFailures } from "@/lib/rateLimiter";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Change = { product_id: string; stock: number };
+type Change = { product_id: string; stock: number; expected?: number | null };
 
 function getIp(req: Request): string {
   return (
@@ -17,6 +17,14 @@ function getIp(req: Request): string {
 }
 
 const TOO_MANY = "Demasiados intentos fallidos. Intentá en 15 minutos.";
+
+/** Fase 4.1: stock que mostraba la pantalla al contar; null si no vino. */
+function expectedOf(c: unknown): number | null {
+  const v = (c as { expected?: unknown } | null)?.expected;
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 export async function POST(req: Request) {
   try {
@@ -34,6 +42,8 @@ export async function POST(req: Request) {
           .map((c: any) => ({
             product_id: String(c?.product_id ?? c?.productId ?? "").trim(),
             stock: Number(c?.stock ?? c?.newStock ?? NaN),
+            // Fase 4.1: stock que mostraba la pantalla al contar (para detectar cambios).
+            expected: expectedOf(c),
           }))
           .filter((c: any) => c.product_id && Number.isFinite(c.stock))
       : [
@@ -108,11 +118,19 @@ export async function POST(req: Request) {
     // Fase 4: stock + movimiento en una sola transacción (stock_adjust_apply).
     // La diferencia se calcula con el stock bloqueado en ese instante: si se
     // vendió algo mientras se contaba, el movimiento queda correcto.
+    // Fase 4.1: si el stock cambió desde que se contó (otra caja vendió), en modo
+    // "estricto" no se aplica nada y se devuelven los conflictos para que el
+    // supervisor elija: "conservar_ventas" (descuenta lo vendido después de
+    // contar) o "conteo_exacto" (aplica el número contado tal cual).
+    const MODES = new Set(["estricto", "conservar_ventas", "conteo_exacto"]);
+    const rawMode = (body as { mode?: unknown })?.mode;
+    const mode = typeof rawMode === "string" && MODES.has(rawMode) ? rawMode : "estricto";
     const { data: rows, error: rpcErr } = await supabaseAdmin.rpc("stock_adjust_apply", {
       p_store_id: storeId,
-      p_changes: changes.map((c) => ({ product_id: c.product_id, stock: c.stock })),
+      p_changes: changes.map((c) => ({ product_id: c.product_id, stock: c.stock, ...(c.expected !== null && c.expected !== undefined ? { expected: c.expected } : {}) })),
       p_reason: reason,
       p_note: auditNote,
+      p_mode: mode,
     });
 
     if (rpcErr) {
@@ -124,9 +142,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }
 
-    const results = ((rows ?? []) as Array<{ product_id: string; changed: boolean; before: number | string; stored: number | string; delta: number | string }>).map((r) => ({
+    type Row = { product_id: string; status: string; before: number | string; stored: number | string; delta: number | string; expected: number | string | null };
+    const typed = (rows ?? []) as Row[];
+    const conflicts = typed.filter((r) => r.status === "conflict");
+    if (conflicts.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          conflict: true,
+          error: "El stock de algunos productos cambió desde que se contó (se vendió o se ajustó mientras tanto). No se guardó nada.",
+          conflicts: conflicts.map((r) => ({
+            product_id: r.product_id,
+            seen: r.expected === null ? null : Number(r.expected),
+            current: Number(r.before),
+            counted: Number(r.stored),
+            moved: Number(r.delta),
+          })),
+        },
+        { status: 409 },
+      );
+    }
+    const results = typed.map((r) => ({
       product_id: r.product_id,
-      changed: r.changed,
+      changed: r.status === "changed",
       before: Number(r.before),
       requested: changes.find((c) => c.product_id === r.product_id)?.stock ?? Number(r.stored),
       stored: Number(r.stored),

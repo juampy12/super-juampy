@@ -40,7 +40,7 @@ vi.mock("@/lib/supabaseAdmin", () => {
           const a = args as { p_changes: Array<{ product_id: string; stock: number }>; p_note: string };
           state.upserts.push(a.p_changes);
           state.movements.push({ note: a.p_note });
-          return { data: a.p_changes.map((c) => ({ product_id: c.product_id, changed: true, before: 10, stored: c.stock, delta: c.stock - 10 })), error: null };
+          return { data: a.p_changes.map((c) => ({ product_id: c.product_id, status: "changed", before: 10, stored: c.stock, delta: c.stock - 10, expected: null })), error: null };
         }
         return { data: state.verifyResult, error: null };
       },

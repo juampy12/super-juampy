@@ -165,16 +165,21 @@ export function getQueue(): QueuedSale[] {
 export function addToQueue(
   payload: Omit<QueuedSale["payload"], "idempotency_key">,
   idempotencyKey?: string,
+  /** Fase 4.1: hora real de cobro (una venta recuperada tras recargar la página). */
+  soldAt?: number,
 ): string {
+  const key = idempotencyKey ?? crypto.randomUUID();
+  // Fase 4.1: si esa venta ya está en la cola (misma clave), no se agrega otra vez.
+  const already = getQueue().find((s) => s.payload.idempotency_key === key);
+  if (already) return already.id;
   const id = crypto.randomUUID();
-  const key = idempotencyKey ?? id;
   const sale: QueuedSale = {
     id,
     payload: { ...payload, idempotency_key: key },
-    queuedAt: Date.now(),
+    queuedAt: soldAt && Number.isFinite(soldAt) && soldAt <= Date.now() ? soldAt : Date.now(),
     attempts: 0,
   };
-  mutateList<QueuedSale>(QUEUE_KEY, (q) => [...q, sale]);
+  mutateList<QueuedSale>(QUEUE_KEY, (q) => (q.some((s) => s.payload.idempotency_key === key) ? q : [...q, sale]));
   return id;
 }
 

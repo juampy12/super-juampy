@@ -8,6 +8,8 @@ import {
 } from "@/lib/session";
 import { classifyDbError } from "@/lib/posConfirmErrors";
 import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
+import { saleRequestHash } from "@/lib/saleHash";
+import { acceptableListPrices, isPriceVerified, OFFLINE_PRICE_WINDOW_MS, type PriceLogRow } from "@/lib/offlinePricing";
 
 type InItem = {
   product_id?: string;
@@ -270,10 +272,12 @@ function validateAndNormalizePayment(
  * (Antes se buscaba con `@>` —que no usa ese índice— limitado a la última
  * hora: un reintento tardío no encontraba la venta ya guardada.)
  */
-async function findExistingSale(idempotencyKey: string): Promise<string | null> {
+type ExistingSale = { id: string; store_id: string | null; register_id: string | null; request_hash: string | null; status: string; total: number | string };
+
+async function findExistingSaleRow(idempotencyKey: string): Promise<ExistingSale | null> {
   const { data, error } = await supabaseAdmin
     .from("sales")
-    .select("id")
+    .select("id, store_id, register_id, request_hash, status, total")
     .eq("payment->>idempotency_key", idempotencyKey)
     .limit(1)
     .maybeSingle();
@@ -283,7 +287,35 @@ async function findExistingSale(idempotencyKey: string): Promise<string | null> 
     console.error("Error buscando venta por idempotency_key:", error);
     return null;
   }
-  return (data as { id?: string } | null)?.id ?? null;
+  return (data as ExistingSale | null) ?? null;
+}
+
+/** Fase 4.1: la misma clave solo vale para la misma venta (sucursal, caja y contenido). */
+function keyReused(existing: ExistingSale, storeId: string, registerId: string, hash: string): boolean {
+  return (
+    existing.store_id !== storeId ||
+    existing.register_id !== registerId ||
+    (existing.request_hash !== null && existing.request_hash !== hash)
+  );
+}
+const KEY_REUSED_MSG = "Esa clave de venta ya corresponde a otra venta (otra caja, sucursal o contenido). La venta no se registró.";
+
+/**
+ * Fase 4.1: estado de una venta por su clave, para recuperar una confirmación
+ * cuyo resultado no se conoce (se recargó la página mientras confirmaba).
+ * GET /api/pos/confirm?idempotency_key=<uuid>
+ */
+export async function GET(req: Request) {
+  const session = await getSessionFromRequest(req);
+  if (!session) return unauthorized();
+  const key = new URL(req.url).searchParams.get("idempotency_key") ?? "";
+  if (!UUID_RE.test(key)) return NextResponse.json({ error: "Clave inválida" }, { status: 400 });
+  const row = await findExistingSaleRow(key);
+  if (!row) return NextResponse.json({ found: false });
+  if (!isSupervisor(session) && (row.store_id !== session.store_id || row.register_id !== session.register_id)) {
+    return NextResponse.json({ found: false, other_register: true });
+  }
+  return NextResponse.json({ found: true, saleId: row.id, status: row.status, total: Number(row.total) });
 }
 
 const OFFLINE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -329,16 +361,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "register_id es obligatorio (falta caja)" }, { status: 400 });
     }
 
-    // Dedup: si la misma clave ya existe en una venta reciente, devolver la existente.
-    // Cubre tanto reintentos por timeout como la cola offline reenviando la misma venta.
+    const rawItems: InItem[] = Array.isArray(body.items) ? body.items : [];
+    // Fase 4.1: huella del contenido (sucursal, caja, líneas y pago), calculada acá.
+    const requestHash = saleRequestHash({ store_id: storeId, register_id: register_id as string, items: rawItems as Array<Record<string, unknown>>, payment: (body as { payment?: unknown }).payment });
+
+    // Dedup: si la misma clave ya existe, devolver la existente — solo si es la
+    // MISMA venta. Cubre reintentos por timeout y la cola offline reenviando.
     if (idempotencyKey) {
-      const existingSaleId = await findExistingSale(idempotencyKey);
-      if (existingSaleId) {
-        return NextResponse.json({ ok: true, saleId: existingSaleId, duplicate: true });
+      const existing = await findExistingSaleRow(idempotencyKey);
+      if (existing) {
+        if (keyReused(existing, storeId, register_id as string, requestHash)) {
+          return NextResponse.json({ error: KEY_REUSED_MSG, key_reused: true }, { status: 409 });
+        }
+        return NextResponse.json({ ok: true, saleId: existing.id, duplicate: true, status: existing.status });
       }
     }
 
-    const rawItems: InItem[] = Array.isArray(body.items) ? body.items : [];
     let items = rawItems
       .map((it) => ({
         product_id: resolveProductId(it),
@@ -346,6 +384,8 @@ export async function POST(req: Request) {
         // unit_price del cliente se ignora — se sobreescribe con el precio de la DB
         unit_price: 0,
         client_unit_price: resolveClientUnitPrice(it),
+        // Precio de lista que tenía la caja al cobrar (sin promoción).
+        client_base_price: toNum((it as { base_unit_price?: unknown }).base_unit_price ?? resolveClientUnitPrice(it), 0),
         source: isScaleBarcodeItem(it) ? "scale_barcode" : null,
       }))
       .filter((it) => it.product_id && it.quantity > 0) as Array<{
@@ -353,6 +393,7 @@ export async function POST(req: Request) {
       quantity: number;
       unit_price: number;
       client_unit_price: number;
+      client_base_price: number;
       source: "scale_barcode" | null;
     }>;
 
@@ -363,14 +404,21 @@ export async function POST(req: Request) {
     // Fase 4: venta offline reenviada desde la cola. Las ofertas se evalúan a
     // la hora en que se cobró (si es creíble: últimos 7 días), no a la de
     // sincronizar. La base vuelve a validar esa hora y el turno/día.
-    const offlineResync = body.offline_resync === true;
-    const declaredSoldAt = offlineResync ? parseOfflineSoldAt((body as { offline_sold_at?: unknown }).offline_sold_at) : null;
+    // Fase 4.1: una venta solo se trata como offline si trae su clave; sin clave,
+    // offline_resync: true se ignora y rigen las reglas en vivo. Las cajas con
+    // la versión anterior de la app mandan la clave pero no la hora de cobro:
+    // esas ventas se aceptan (ya se cobraron) pero SIEMPRE quedan para revisar
+    // ("sin_hora_de_cobro"), así offline_resync nunca saltea las reglas en silencio.
+    const declaredSoldAtRaw = parseOfflineSoldAt((body as { offline_sold_at?: unknown }).offline_sold_at);
+    const offlineResync = (body as { offline_resync?: unknown }).offline_resync === true && !!idempotencyKey;
+    const declaredSoldAt = offlineResync ? declaredSoldAtRaw : null;
     const declaredMs = declaredSoldAt ? Date.parse(declaredSoldAt) : NaN;
     const pricedAtIso =
       Number.isFinite(declaredMs) && declaredMs <= Date.now() + 5 * 60_000 && declaredMs >= Date.now() - OFFLINE_WINDOW_MS
         ? declaredSoldAt!
         : new Date().toISOString();
     const reviewReasons: string[] = [];
+    if (offlineResync && !declaredSoldAtRaw) reviewReasons.push("sin_hora_de_cobro");
 
     // ✅ Siempre consultar precios y estado de la DB — nunca confiar en el cliente
     const productIds = Array.from(new Set(items.map((x) => x.product_id)));
@@ -483,8 +531,35 @@ export async function POST(req: Request) {
       product_id: string;
       quantity: number;
       unit_price: number;
+      reference_unit_price?: number;
       source?: "scale_barcode";
     }> = [];
+
+    // Fase 4.1 — ventas offline: el importe de la venta es el que se COBRÓ
+    // (precio de lista que tenía la caja), verificado contra los precios que el
+    // producto tuvo de verdad en los 7 días previos al cobro. El precio vigente
+    // al sincronizar se guarda aparte como referencia, con la diferencia.
+    let acceptableByProduct = new Map<string, Set<number>>();
+    if (offlineResync) {
+      const soldAt = new Date(pricedAtIso);
+      const { data: logRows } = (await supabaseAdmin
+        .from("product_price_log")
+        .select("product_id, created_at, old_price, new_price")
+        .in("product_id", productIds)
+        .gte("created_at", new Date(soldAt.getTime() - OFFLINE_PRICE_WINDOW_MS).toISOString())
+        .order("created_at", { ascending: true })
+        .limit(1000)) as { data: Array<PriceLogRow & { product_id: string }> | null };
+      const byProduct = new Map<string, PriceLogRow[]>();
+      for (const l of logRows ?? []) {
+        const arr = byProduct.get(l.product_id) ?? [];
+        arr.push({ created_at: l.created_at, old_price: l.old_price === null ? null : Number(l.old_price), new_price: Number(l.new_price) });
+        byProduct.set(l.product_id, arr);
+      }
+      acceptableByProduct = new Map(
+        productIds.map((pid) => [pid, acceptableListPrices(productMap.get(pid)?.list_price ?? 0, byProduct.get(pid) ?? [], soldAt)]),
+      );
+    }
+    let referenceTotal = 0;
 
     // Acumulador del total esperado, SOLO para validar el pago acá — no es lo
     // que se manda a la RPC. La RPC es la única que aplica la matemática de
@@ -514,9 +589,11 @@ export async function POST(req: Request) {
         product_id: it.product_id,
         quantity: 1,
         unit_price: it.client_unit_price,
+        ...(offlineResync ? { reference_unit_price: it.client_unit_price } : {}),
         source: "scale_barcode",
       });
       expectedTotal += roundMoney(it.client_unit_price);
+      referenceTotal += roundMoney(it.client_unit_price);
     }
 
     // Resto de los ítems: se agrupan por product_id (mismo hardening que la RPC
@@ -524,49 +601,58 @@ export async function POST(req: Request) {
     // unit_price que se manda a la RPC es siempre el de LISTA (o el ya resuelto
     // por percent/fixed_price); la RPC es quien aplica el blended de nxm/second_unit_pct.
     const groupedQty = new Map<string, number>();
+    const clientBase = new Map<string, number>();
     for (const it of items) {
       if (it.source === "scale_barcode") continue;
       groupedQty.set(it.product_id, (groupedQty.get(it.product_id) ?? 0) + it.quantity);
+      if (!clientBase.has(it.product_id)) clientBase.set(it.product_id, it.client_base_price);
     }
+
+    const blended = (listPrice: number, quantity: number, offer: OfferInfo | undefined) => {
+      // Misma fórmula que pos_confirm_sale: unidades facturadas → blended
+      // redondeado a 2 decimales (solo para validar el pago y la referencia).
+      if (offer && offer.type === "nxm" && offer.qty_buy && offer.qty_pay) {
+        const fullGroups = Math.floor(quantity / offer.qty_buy);
+        const remainder = quantity - fullGroups * offer.qty_buy;
+        return roundMoney(((fullGroups * offer.qty_pay + remainder) * listPrice) / quantity);
+      }
+      if (offer && offer.type === "second_unit_pct" && offer.value > 0) {
+        const fullGroups = Math.floor(quantity / 2);
+        const remainder = quantity - fullGroups * 2;
+        return roundMoney(((fullGroups * (2 - offer.value / 100) + remainder) * listPrice) / quantity);
+      }
+      return listPrice;
+    };
 
     for (const [product_id, quantity] of groupedQty) {
       const product = productMap.get(product_id)!;
       const offer = offerMap.get(product_id);
 
-      const listPrice = product.price;
-      let blendedPrice = listPrice;
-
-      // Misma fórmula que confirm_sale_with_stock: unidades facturadas → blended
-      // redondeado a 2 decimales. Se usa SOLO para expectedTotal (validación de
-      // pago), nunca para el unit_price que viaja en finalItems.
-      if (offer && offer.type === "nxm" && offer.qty_buy && offer.qty_pay) {
-        const fullGroups = Math.floor(quantity / offer.qty_buy);
-        const remainder = quantity - fullGroups * offer.qty_buy;
-        const billedUnits = fullGroups * offer.qty_pay + remainder;
-        blendedPrice = roundMoney((billedUnits * listPrice) / quantity);
-      } else if (offer && offer.type === "second_unit_pct" && offer.value > 0) {
-        const fullGroups = Math.floor(quantity / 2);
-        const remainder = quantity - fullGroups * 2;
-        const billedUnits = fullGroups * (2 - offer.value / 100) + remainder;
-        blendedPrice = roundMoney((billedUnits * listPrice) / quantity);
-      }
-
-      finalItems.push({ product_id, quantity, unit_price: listPrice });
-      expectedTotal += roundMoney(quantity * blendedPrice);
-    }
-
-    // Fase 4: el precio que cobró la caja sin conexión difiere del vigente a
-    // esa hora → se registra con el precio del servidor y se marca para
-    // conciliar (nunca se descarta ni se corrige en silencio).
-    if (offlineResync) {
-      for (const it of items) {
-        if (it.source === "scale_barcode") continue;
-        const product = productMap.get(it.product_id)!;
-        if (it.client_unit_price > 0 && Math.abs(roundMoney(it.client_unit_price) - roundMoney(product.price)) > 0.009) {
-          if (!reviewReasons.includes("precio_distinto")) reviewReasons.push("precio_distinto");
-          break;
+      // Referencia del servidor: precio vigente (con las ofertas de la hora de cobro).
+      const referencePrice = product.price;
+      let chargedPrice = referencePrice;
+      if (offlineResync) {
+        const base = clientBase.get(product_id) ?? 0;
+        if (base > 0 && base <= 10_000_000) {
+          // Lo cobrado: el precio de lista de la caja, con la misma oferta por % o precio fijo.
+          chargedPrice = roundMoney(effectivePrice(base, product_id));
+          if (!isPriceVerified(base, acceptableByProduct.get(product_id) ?? new Set())) {
+            if (!reviewReasons.includes("precio_no_verificado")) reviewReasons.push("precio_no_verificado");
+          }
+        } else if (!reviewReasons.includes("precio_no_verificado")) {
+          // La caja no informó un precio usable: se usa el del servidor y se revisa.
+          reviewReasons.push("precio_no_verificado");
         }
       }
+
+      finalItems.push({
+        product_id,
+        quantity,
+        unit_price: chargedPrice,
+        ...(offlineResync ? { reference_unit_price: referencePrice } : {}),
+      });
+      expectedTotal += roundMoney(quantity * blended(chargedPrice, quantity, offer));
+      referenceTotal += roundMoney(quantity * blended(referencePrice, quantity, offer));
     }
 
     // Total esperado, solo para validar el pago — la RPC calcula y graba el
@@ -627,16 +713,24 @@ export async function POST(req: Request) {
       p_declared_sold_at: declaredSoldAt,
       p_client_total: offlineResync && Number.isFinite(clientTotal) ? roundMoney(clientTotal) : null,
       p_review_reasons: reviewReasons.length ? reviewReasons : null,
+      p_request_hash: requestHash,
+      p_reference_total: offlineResync ? roundMoney(referenceTotal) : null,
     });
 
     if (error) {
       console.error("Error en pos_confirm_sale:", error);
       const kind = classifyDbError(error);
 
+      if (String(error.message ?? "").startsWith("clave_reutilizada")) {
+        return NextResponse.json({ error: KEY_REUSED_MSG, key_reused: true }, { status: 409 });
+      }
       if (kind === "duplicate_sale" && idempotencyKey) {
-        const existingSaleId = await findExistingSale(idempotencyKey);
-        if (existingSaleId) {
-          return NextResponse.json({ ok: true, saleId: existingSaleId, duplicate: true });
+        const existing = await findExistingSaleRow(idempotencyKey);
+        if (existing) {
+          if (keyReused(existing, storeId, register_id as string, requestHash)) {
+            return NextResponse.json({ error: KEY_REUSED_MSG, key_reused: true }, { status: 409 });
+          }
+          return NextResponse.json({ ok: true, saleId: existing.id, duplicate: true, status: existing.status });
         }
       } else if (kind === "permanent") {
         return NextResponse.json(
