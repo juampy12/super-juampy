@@ -368,7 +368,7 @@ export default function OfertasPage() {
               }}
             />
             <button
-              className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-white hover:bg-black/80 disabled:opacity-60 sm:w-auto"
+              className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-white hover:bg-[#154C87] disabled:opacity-60 sm:w-auto"
               onClick={searchProducts}
               disabled={loading || !storeId}
             >
@@ -381,7 +381,7 @@ export default function OfertasPage() {
           </div>
 
           <div className="mt-4 border rounded-lg overflow-hidden">
-            <div className="px-3 py-2 text-sm font-semibold bg-black/5">
+            <div className="px-3 py-2 text-sm font-semibold bg-[#F7F8FA]">
               Productos (elegí uno)
             </div>
             <div className="max-h-[360px] overflow-auto">
@@ -393,8 +393,8 @@ export default function OfertasPage() {
                 products.map((p) => (
                   <button
                     key={p.id}
-                    className={`w-full text-left px-3 py-2 border-t hover:bg-black/5 ${
-                      selected?.id === p.id ? "bg-black/10" : ""
+                    className={`w-full text-left px-3 py-2 border-t hover:bg-[#F3F4F6] ${
+                      selected?.id === p.id ? "bg-[#E8F0FA]" : ""
                     }`}
                     onClick={() => {
                       setSelected(p);
@@ -472,7 +472,7 @@ export default function OfertasPage() {
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         qtyBuy === s.qty_buy && qtyPay === s.qty_pay
                           ? "border-emerald-600 bg-[#E6F4EA] text-[#1E7D3A]"
-                          : "hover:bg-black/5"
+                          : "hover:bg-[#F3F4F6]"
                       }`}
                     >
                       {s.label}
@@ -525,7 +525,7 @@ export default function OfertasPage() {
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         value === pct
                           ? "border-emerald-600 bg-[#E6F4EA] text-[#1E7D3A]"
-                          : "hover:bg-black/5"
+                          : "hover:bg-[#F3F4F6]"
                       }`}
                     >
                       {pct}%

@@ -326,7 +326,7 @@ export default function EtiquetasPage() {
                 onKeyDown={(e) => { if (e.key === "Enter") searchProducts(); }}
               />
               <button
-                className="px-4 py-2 rounded-lg bg-[#1A5FA8] text-white hover:bg-black/80 disabled:opacity-60 shrink-0"
+                className="px-4 py-2 rounded-lg bg-[#1A5FA8] text-white hover:bg-[#154C87] disabled:opacity-60 shrink-0"
                 onClick={searchProducts}
                 disabled={loading || !storeId}
               >

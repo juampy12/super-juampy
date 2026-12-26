@@ -9,16 +9,21 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Analítica /analytics error ⛑️", error);
+    console.error("Analítica /analytics  error", error);
   }, [error]);
 
   return (
-    <div style={{ padding: "2rem", maxWidth: 900 }}>
-      <h2 style={{ marginBottom: 8 }}>😵‍💫 Falló el panel de analítica</h2>
-      <p style={{ marginBottom: 12 }}>{error.message}</p>
-      <button onClick={() => reset()} style={{ padding: "8px 12px", marginTop: 8 }}>
-        Reintentar
-      </button>
+    <div className="sj-panel mx-auto my-6 max-w-[900px] p-6">
+      <h2 className="sj-h1" style={{ fontSize: 20 }}>No se pudo mostrar el panel de analítica</h2>
+      <p className="mt-2 text-sm text-[#5B6470]">Probá de nuevo. Si vuelve a pasar, avisá al supervisor con este detalle:</p>
+      <p className="mt-2 rounded-md bg-[#FCE8EE] px-3 py-2 text-sm text-[#9F1239]">{error.message}</p>
+      {error.stack && (
+        <details className="mt-3 text-xs text-[#5B6470]">
+          <summary className="cursor-pointer">Detalle técnico</summary>
+          <pre className="mt-2 whitespace-pre-wrap rounded-md bg-[#F3F4F6] p-3">{error.stack}</pre>
+        </details>
+      )}
+      <button type="button" onClick={() => reset()} className="sj-btn sj-btn-prim mt-4">Reintentar</button>
     </div>
   );
 }

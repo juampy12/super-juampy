@@ -167,7 +167,7 @@ export default function StockBajoPage() {
 
     try {
       await navigator.clipboard.writeText(text);
-      alert("Lista copiada ✅");
+      alert("Lista copiada.");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -175,7 +175,7 @@ export default function StockBajoPage() {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      alert("Lista copiada ✅");
+      alert("Lista copiada.");
     }
   }
 
@@ -214,7 +214,7 @@ export default function StockBajoPage() {
           </button>
 
           <button
-            className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#154C87] disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => void refresh()}
             disabled={loading}
           >

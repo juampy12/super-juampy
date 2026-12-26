@@ -286,7 +286,7 @@ export default function IntelligenceControlPage() {
               return (
                 <Fragment key={key}>
                   <tr
-                    className="cursor-pointer hover:bg-black/5"
+                    className="cursor-pointer hover:bg-[#F3F4F6]"
                     onClick={() => setOpenKey(isOpen ? "" : key)}
                     title="Click para ver detalles"
                   >
@@ -308,7 +308,7 @@ export default function IntelligenceControlPage() {
 
                   {isOpen && (
                     <tr>
-                      <td colSpan={8} className="p-3 bg-black/5">
+                      <td colSpan={8} className="p-3 bg-[#F7F8FA]">
                         <div className="text-sm font-semibold mb-2">Detalles</div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">

@@ -347,7 +347,7 @@ export default function CatalogoPage() {
         return;
       }
 
-      toast.success(`✓ ${json.product?.name ?? name.trim()} creado`);
+      toast.success(`Creado: ${json.product?.name ?? name.trim()}`);
       if (json?.stock_warning) {
         toast.error(`El producto se creó, pero el stock inicial falló: ${json.stock_warning}`);
       }

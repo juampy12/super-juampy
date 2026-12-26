@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
-  const fullBleed = pathname === "/ventas";
+  const fullBleed = pathname === "/ventas" || pathname === "/pos-login";
   if (fullBleed) return <main id="contenido">{children}</main>;
   // Un solo <main> por pantalla: lo pone este marco (las pantallas usan <div>).
   return (

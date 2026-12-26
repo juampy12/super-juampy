@@ -135,41 +135,41 @@ export default function EmpleadosPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Empleados</h1>
         <button onClick={openNew}
-          className="rounded-xl bg-emerald-600 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-700">
+          className="rounded-md bg-[#1E7D3A] text-white px-4 py-2 text-sm font-medium hover:bg-[#186A31]">
           + Nuevo empleado
         </button>
       </div>
 
       {showForm && (
-        <div className="border rounded-2xl p-4 bg-white space-y-3 shadow-sm">
+        <div className="border rounded-lg p-4 bg-white space-y-3">
           <h2 className="font-semibold text-lg">{editingId ? "Editar empleado" : "Nuevo empleado"}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-sm text-neutral-600">Nombre</label>
+              <label className="text-sm text-[#5B6470]">Nombre</label>
               <input className="border rounded-lg px-3 py-2 w-full" value={form.name}
                 onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <label className="text-sm text-neutral-600">Codigo de ingreso</label>
+              <label className="text-sm text-[#5B6470]">Codigo de ingreso</label>
               <input className="border rounded-lg px-3 py-2 w-full" value={form.code}
                 disabled={!!editingId}
                 onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="ej: 201" />
             </div>
             <div className="space-y-1">
-              <label className="text-sm text-neutral-600">{editingId ? "Nuevo PIN (vacio = no cambiar)" : "PIN"}</label>
+              <label className="text-sm text-[#5B6470]">{editingId ? "Nuevo PIN (vacio = no cambiar)" : "PIN"}</label>
               <input className="border rounded-lg px-3 py-2 w-full" type="password"
                 inputMode="numeric" value={form.pin}
                 onChange={e => setForm(f => ({ ...f, pin: e.target.value }))} placeholder="minimo 4 digitos" />
             </div>
             <div className="space-y-1">
-              <label className="text-sm text-neutral-600">Rol</label>
+              <label className="text-sm text-[#5B6470]">Rol</label>
               <select className="border rounded-lg px-3 py-2 w-full" value={form.role}
                 onChange={e => setForm(f => ({ ...f, role: e.target.value, register_id: "" }))}>
                 {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-sm text-neutral-600">Sucursal</label>
+              <label className="text-sm text-[#5B6470]">Sucursal</label>
               <select className="border rounded-lg px-3 py-2 w-full" value={form.store_id}
                 onChange={e => setForm(f => ({ ...f, store_id: e.target.value, register_id: "" }))}>
                 <option value="">Sin asignar</option>
@@ -178,7 +178,7 @@ export default function EmpleadosPage() {
             </div>
             {form.store_id && (
               <div className="space-y-1">
-                <label className="text-sm text-neutral-600">Caja asignada</label>
+                <label className="text-sm text-[#5B6470]">Caja asignada</label>
                 <select className="border rounded-lg px-3 py-2 w-full" value={form.register_id}
                   onChange={e => setForm(f => ({ ...f, register_id: e.target.value }))}>
                   <option value="">Sin asignar</option>
@@ -190,34 +190,34 @@ export default function EmpleadosPage() {
               <div className="flex items-center gap-2 col-span-2">
                 <input type="checkbox" id="active" checked={form.active}
                   onChange={e => setForm(f => ({ ...f, active: e.target.checked }))} />
-                <label htmlFor="active" className="text-sm text-neutral-600">Activo</label>
+                <label htmlFor="active" className="text-sm text-[#5B6470]">Activo</label>
               </div>
             )}
           </div>
           <div className="flex gap-2 pt-1">
             <button onClick={handleSubmit}
-              className="rounded-xl bg-emerald-600 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-700">
+              className="rounded-md bg-[#1E7D3A] text-white px-4 py-2 text-sm font-medium hover:bg-[#186A31]">
               {editingId ? "Guardar cambios" : "Crear empleado"}
             </button>
             <button onClick={() => setShowForm(false)}
-              className="rounded-xl border px-4 py-2 text-sm hover:bg-neutral-50">Cancelar</button>
+              className="rounded-md border px-4 py-2 text-sm hover:bg-[#F7F8FA]">Cancelar</button>
           </div>
         </div>
       )}
 
       {loading ? (
-        <p className="text-neutral-500 text-sm">Cargando...</p>
+        <p className="text-[#5B6470] text-sm">Cargando...</p>
       ) : (
-        <div className="border rounded-2xl overflow-hidden overflow-x-auto">
+        <div className="border rounded-lg overflow-hidden overflow-x-auto">
           <table className="min-w-[600px] w-full text-sm">
-            <thead className="bg-neutral-50 border-b">
+            <thead className="bg-[#F7F8FA] border-b">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Nombre</th>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Codigo</th>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Rol</th>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Sucursal</th>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Caja</th>
-                <th className="text-left px-4 py-3 font-medium text-neutral-600">Estado</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Nombre</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Codigo</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Rol</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Sucursal</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Caja</th>
+                <th className="text-left px-4 py-3 font-medium text-[#5B6470]">Estado</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -225,26 +225,26 @@ export default function EmpleadosPage() {
               {employees.map(emp => (
                 <tr key={emp.id} className={emp.active ? "" : "opacity-50"}>
                   <td className="px-4 py-3 font-medium">{emp.name}</td>
-                  <td className="px-4 py-3 text-neutral-500">{emp.code}</td>
+                  <td className="px-4 py-3 text-[#5B6470]">{emp.code}</td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                      emp.role === "supervisor" ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
+                      emp.role === "supervisor" ? "bg-purple-100 text-purple-700" : "bg-[#E8F0FA] text-[#1A5FA8]"
                     }`}>{emp.role === "supervisor" ? "Supervisor" : "Cajero"}</span>
                   </td>
-                  <td className="px-4 py-3 text-neutral-600">{(emp.stores as any)?.name ?? "—"}</td>
-                  <td className="px-4 py-3 text-neutral-600">{(emp.registers as any)?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-[#5B6470]">{(emp.stores as any)?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-[#5B6470]">{(emp.registers as any)?.name ?? "—"}</td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                      emp.active ? "bg-emerald-100 text-emerald-700" : "bg-neutral-100 text-neutral-500"
+                      emp.active ? "bg-[#E6F4EA] text-[#1E7D3A]" : "bg-[#F3F4F6] text-[#5B6470]"
                     }`}>{emp.active ? "Activo" : "Inactivo"}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2 justify-end">
                       <button onClick={() => openEdit(emp)}
-                        className="text-xs border rounded-lg px-3 py-1 hover:bg-neutral-50">Editar</button>
+                        className="text-xs border rounded-lg px-3 py-1 hover:bg-[#F7F8FA]">Editar</button>
                       <button onClick={() => toggleActive(emp)}
                         className={`text-xs border rounded-lg px-3 py-1 ${
-                          emp.active ? "hover:bg-red-50 hover:border-red-200 hover:text-red-600"
+                          emp.active ? "hover:bg-[#FCE8EE] hover:border-red-200 hover:text-red-600"
                                      : "hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-600"
                         }`}>{emp.active ? "Desactivar" : "Activar"}</button>
                     </div>
@@ -252,7 +252,7 @@ export default function EmpleadosPage() {
                 </tr>
               ))}
               {employees.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-neutral-400">No hay empleados cargados</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-[#68707C]">No hay empleados cargados</td></tr>
               )}
             </tbody>
           </table>

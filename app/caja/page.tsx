@@ -105,7 +105,7 @@ function MoneyInput(props: {
           inputMode="decimal"
           autoComplete="off"
           autoFocus={props.autoFocus}
-          className={`w-full bg-transparent px-2 outline-none ${props.big ? "py-4 text-3xl font-semibold" : "py-3 text-lg"}`}
+          className={`sj-bare w-full bg-transparent px-2 outline-none ${props.big ? "py-4 text-3xl font-semibold" : "py-3 text-lg"}`}
           placeholder="0"
           value={props.value}
           onChange={(e) => props.onChange(e.target.value)}

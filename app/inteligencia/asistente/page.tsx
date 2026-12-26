@@ -56,7 +56,7 @@ function CopyButton({ text }: { text: string }) {
       onClick={handleCopy}
       className="mt-2 py-2 px-1 text-xs text-[#68707C] hover:text-gray-600 transition-colors block"
     >
-      {copied ? "✓ Copiado" : "Copiar"}
+      {copied ? "Copiado" : "Copiar"}
     </button>
   );
 }

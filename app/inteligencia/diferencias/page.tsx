@@ -210,7 +210,7 @@ export default function InteligenciaDiferenciasPage() {
         <div className="flex items-end">
           <button
             onClick={load}
-            className="w-full rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-black/90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-[#1A5FA8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#154C87] disabled:cursor-not-allowed disabled:opacity-60"
             disabled={loading}
           >
             {loading ? "Cargando..." : "Actualizar"}
@@ -329,7 +329,7 @@ export default function InteligenciaDiferenciasPage() {
               return (
                 <Fragment key={key}>
                   <tr
-                    className="cursor-pointer transition-colors duration-150 hover:bg-black/5"
+                    className="cursor-pointer transition-colors duration-150 hover:bg-[#F3F4F6]"
                     onClick={() => setOpenKey(isOpen ? "" : key)}
                     title="Click para ver detalle por método"
                   >

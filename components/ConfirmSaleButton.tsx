@@ -169,7 +169,7 @@ export default function ConfirmSaleButton({
       const j = (await res.json().catch(() => ({}))) as { error?: string };
       clearPendingConfirm(p.key);
       alert(
-        "⚠️ La venta que se estaba confirmando antes de recargar NO quedó registrada:\n" +
+        "La venta que se estaba confirmando antes de recargar NO quedó registrada:\n" +
           (j.error ?? `HTTP ${res.status}`) +
           `\n\nTotal: $${p.payload.total}. Volvé a cargarla.`,
       );
@@ -206,7 +206,7 @@ export default function ConfirmSaleButton({
     const payload = { items, total, payment, store_id: storeId ?? "", register_id: registerId ?? null };
     // Fase 4.1: la venta se guarda ANTES de mandarla. Si esto falla, no se confirma.
     if (!setPendingConfirm({ key: currentKey, startedAt: Date.now(), payload })) {
-      alert("⚠️ El navegador no pudo guardar la venta antes de confirmarla (memoria llena). No se confirmó: avisá al supervisor.");
+      alert("El navegador no pudo guardar la venta antes de confirmarla (memoria llena). No se confirmó: avisá al supervisor.");
       return;
     }
     inFlightRef.current = true;
@@ -226,7 +226,7 @@ export default function ConfirmSaleButton({
       } catch (e) {
         console.error("No se pudo guardar la venta en la cola offline:", e);
         alert(
-          "⚠️ ATENCIÓN: la venta NO se pudo guardar en este dispositivo " +
+          "ATENCIÓN: la venta NO se pudo guardar en este dispositivo " +
             "(sin conexión y memoria del navegador llena o dañada).\n\n" +
             "NO quedó registrada. Anotala en papel (productos, total y forma de pago) " +
             "y avisá al supervisor.",

@@ -899,7 +899,7 @@ export default function MarketingPage() {
   if (!isSupervisor) {
     return (
       <div className="p-4">
-        <div className="rounded-xl border p-6 text-center text-sm text-neutral-500">
+        <div className="rounded-md border p-6 text-center text-sm text-[#5B6470]">
           Esta página es solo para supervisores.
         </div>
       </div>
@@ -912,28 +912,28 @@ export default function MarketingPage() {
     <div className="p-4 space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl font-semibold">Marketing — Generador de posts</h1>
-        <p className="text-sm text-neutral-500 mt-1">
+        <p className="text-sm text-[#5B6470] mt-1">
           Creá posts para Instagram y Facebook con IA e imagen lista para publicar.
         </p>
       </div>
 
       {/* ─── Sugerencias automáticas ──────────────────────────────────────────── */}
-      <section className="rounded-xl border p-4 bg-white space-y-3">
+      <section className="rounded-md border p-4 bg-white space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-medium text-sm">Productos sugeridos para promocionar</h2>
           <button
             onClick={loadSuggestions}
             disabled={loadingSuggestions}
-            className="text-xs text-neutral-500 hover:text-neutral-800 disabled:opacity-40"
+            className="text-xs text-[#5B6470] hover:text-neutral-800 disabled:opacity-40"
           >
             {loadingSuggestions ? "Cargando…" : "↻ Actualizar"}
           </button>
         </div>
 
         {loadingSuggestions ? (
-          <p className="text-sm text-neutral-400">Analizando productos…</p>
+          <p className="text-sm text-[#68707C]">Analizando productos…</p>
         ) : suggestions.length === 0 ? (
-          <p className="text-sm text-neutral-400">Sin sugerencias disponibles.</p>
+          <p className="text-sm text-[#68707C]">Sin sugerencias disponibles.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {suggestions.map((s) => (
@@ -941,8 +941,8 @@ export default function MarketingPage() {
                 key={s.id}
                 className={`rounded-lg border p-3 cursor-pointer transition-all ${
                   selectedProduct?.id === s.id
-                    ? "border-[#CC2020] bg-red-50"
-                    : "hover:border-neutral-400 hover:bg-neutral-50"
+                    ? "border-[#CC2020] bg-[#FCE8EE]"
+                    : "hover:border-neutral-400 hover:bg-[#F7F8FA]"
                 }`}
                 onClick={() => selectProduct(s, s.offer)}
               >
@@ -950,11 +950,11 @@ export default function MarketingPage() {
                 <div className="text-base font-bold mt-1">
                   ${Number(s.price).toLocaleString("es-AR")}
                 </div>
-                <div className="text-xs text-neutral-500 mt-1 leading-snug">
+                <div className="text-xs text-[#5B6470] mt-1 leading-snug">
                   {s.reason}
                 </div>
                 <button
-                  className="mt-2 text-xs px-3 py-1 rounded-md bg-[#CC2020] text-white hover:bg-red-700"
+                  className="mt-2 text-xs px-3 py-1 rounded-md bg-[#CC2020] text-white hover:bg-[#7F0E2E]"
                   onClick={(e) => {
                     e.stopPropagation();
                     selectProduct(s, s.offer);
@@ -969,7 +969,7 @@ export default function MarketingPage() {
       </section>
 
       {/* ─── Búsqueda manual ──────────────────────────────────────────────────── */}
-      <section className="rounded-xl border p-4 bg-white space-y-3">
+      <section className="rounded-md border p-4 bg-white space-y-3">
         <h2 className="font-medium text-sm">O buscá un producto</h2>
         <div className="relative">
           <input
@@ -980,7 +980,7 @@ export default function MarketingPage() {
             onChange={(e) => handleSearchInput(e.target.value)}
           />
           {searchLoading && (
-            <span className="absolute right-3 top-2.5 text-xs text-neutral-400">
+            <span className="absolute right-3 top-2.5 text-xs text-[#68707C]">
               Buscando…
             </span>
           )}
@@ -990,7 +990,7 @@ export default function MarketingPage() {
             {searchResults.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center justify-between px-3 py-2 hover:bg-neutral-50 cursor-pointer"
+                className="flex items-center justify-between px-3 py-2 hover:bg-[#F7F8FA] cursor-pointer"
                 onClick={() => selectProduct(p, p.offer)}
               >
                 <span className="flex-1 truncate">{p.name}</span>
@@ -1005,10 +1005,10 @@ export default function MarketingPage() {
 
       {/* ─── Producto seleccionado + generación ───────────────────────────────── */}
       {selectedProduct && (
-        <section className="rounded-xl border p-4 bg-white space-y-4">
+        <section className="rounded-md border p-4 bg-white space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-xs text-neutral-500 uppercase tracking-wide">
+              <div className="text-xs text-[#5B6470] uppercase tracking-wide">
                 Producto seleccionado
               </div>
               <div className="font-semibold text-lg mt-0.5">
@@ -1026,13 +1026,13 @@ export default function MarketingPage() {
             <button
               onClick={generateTexts}
               disabled={generating}
-              className="shrink-0 rounded-xl px-5 py-3 text-sm font-semibold bg-[#1A5FA8] text-white hover:bg-blue-700 disabled:opacity-50"
+              className="shrink-0 rounded-md px-5 py-3 text-sm font-semibold bg-[#1A5FA8] text-white hover:bg-[#154C87] disabled:opacity-50"
             >
-              {generating ? "Generando…" : "✨ Generar texto con IA"}
+              {generating ? "Generando…" : "Generar texto con IA"}
             </button>
           </div>
           {genError && (
-            <p className="text-sm text-red-600">Error: {genError}</p>
+            <p className="text-sm text-[#9F1239]">Error: {genError}</p>
           )}
         </section>
       )}
@@ -1041,19 +1041,19 @@ export default function MarketingPage() {
       {texts && (
         <section className="grid gap-4 grid-cols-1 md:grid-cols-2">
           {(["instagram", "facebook"] as const).map((platform) => (
-            <div key={platform} className="rounded-xl border p-4 bg-white space-y-3">
+            <div key={platform} className="rounded-md border p-4 bg-white space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-medium text-sm">
-                  {platform === "instagram" ? "📸 Instagram" : "👥 Facebook"}
+                  {platform === "instagram" ? "Instagram" : "Facebook"}
                 </h3>
                 <button
                   onClick={() => copyText(platform)}
-                  className="text-xs px-3 py-1.5 rounded-lg border hover:bg-neutral-50 font-medium"
+                  className="text-xs px-3 py-1.5 rounded-lg border hover:bg-[#F7F8FA] font-medium"
                 >
-                  {copied === platform ? "✓ Copiado" : "Copiar"}
+                  {copied === platform ? "Copiado" : "Copiar"}
                 </button>
               </div>
-              <pre className="whitespace-pre-wrap text-sm text-neutral-700 leading-relaxed font-sans">
+              <pre className="whitespace-pre-wrap text-sm text-[#3B424B] leading-relaxed font-sans">
                 {texts[platform]}
               </pre>
             </div>
@@ -1063,7 +1063,7 @@ export default function MarketingPage() {
 
       {/* ─── Imagen para redes ────────────────────────────────────────────────── */}
       {selectedProduct && (
-        <section className="rounded-xl border p-4 bg-white space-y-4">
+        <section className="rounded-md border p-4 bg-white space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-medium text-sm">
               Imagen para redes sociales (1080×1080)
@@ -1085,7 +1085,7 @@ export default function MarketingPage() {
                 className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                   template === opt.id
                     ? "border-[#1A5FA8] bg-[#1A5FA8] text-white"
-                    : "border-neutral-300 text-neutral-600 hover:border-[#1A5FA8] hover:bg-blue-50"
+                    : "border-[#DADDE2] text-[#5B6470] hover:border-[#1A5FA8] hover:bg-blue-50"
                 }`}
               >
                 {opt.label}
@@ -1103,9 +1103,9 @@ export default function MarketingPage() {
             />
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="text-xs px-4 py-2 rounded-lg border border-dashed border-neutral-300 hover:border-[#1A5FA8] hover:bg-blue-50 font-medium text-neutral-600 transition-colors"
+              className="text-xs px-4 py-2 rounded-lg border border-dashed border-[#DADDE2] hover:border-[#1A5FA8] hover:bg-blue-50 font-medium text-[#5B6470] transition-colors"
             >
-              📷 Subir foto del producto
+              Subir foto del producto
             </button>
             {productImageSrc && (
               <>
@@ -1116,9 +1116,9 @@ export default function MarketingPage() {
                 />
                 <button
                   onClick={clearPhoto}
-                  className="text-xs text-red-500 hover:text-red-700 font-medium"
+                  className="text-xs text-[#9F1239] hover:text-red-700 font-medium"
                 >
-                  ✕ Quitar foto
+                  Quitar foto
                 </button>
               </>
             )}

@@ -153,7 +153,7 @@ export default function Page() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold sm:text-2xl">IA — Sugerencias de margen</h1>
-          <p className="text-sm text-black/60 mt-1">
+          <p className="text-sm text-[#5B6470] mt-1">
             Esto te marca productos donde conviene <b>subir</b> o <b>bajar</b> margen según ventas recientes.
             No aplica cambios: solo recomienda.
           </p>
@@ -161,7 +161,7 @@ export default function Page() {
 
         <button
           onClick={load}
-          className="w-full rounded-lg bg-[#1A5FA8] px-3 py-3 text-white hover:bg-black/90 sm:w-auto sm:py-2"
+          className="w-full rounded-lg bg-[#1A5FA8] px-3 py-3 text-white hover:bg-[#154C87] sm:w-auto sm:py-2"
           disabled={loading || !dateFrom || !dateTo}
         >
           {loading ? "Cargando..." : "Actualizar"}
@@ -170,7 +170,7 @@ export default function Page() {
 
       <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3">
         <div className="border rounded-md p-3">
-          <div className="text-xs text-black/60 mb-1">Desde</div>
+          <div className="text-xs text-[#5B6470] mb-1">Desde</div>
           <input
             type="date"
             value={dateFrom}
@@ -180,7 +180,7 @@ export default function Page() {
         </div>
 
         <div className="border rounded-md p-3">
-          <div className="text-xs text-black/60 mb-1">Hasta</div>
+          <div className="text-xs text-[#5B6470] mb-1">Hasta</div>
           <input
             type="date"
             value={dateTo}
@@ -190,7 +190,7 @@ export default function Page() {
         </div>
 
         <div className="border rounded-md p-3 md:col-span-2">
-          <div className="text-xs text-black/60 mb-1">Sucursal (opcional)</div>
+          <div className="text-xs text-[#5B6470] mb-1">Sucursal (opcional)</div>
           <select
             value={storeId}
             onChange={(e) => setStoreId(e.target.value)}
@@ -203,7 +203,7 @@ export default function Page() {
               </option>
             ))}
           </select>
-          <div className="text-xs text-black/50 mt-2">
+          <div className="text-xs text-[#5B6470] mt-2">
             Tip: si elegís una sucursal, la recomendación se ajusta al consumo de esa zona.
           </div>
         </div>
@@ -216,16 +216,16 @@ export default function Page() {
       )}
 
       <div className="mt-4 border rounded-md overflow-hidden">
-        <div className="px-3 py-2 bg-black/5 flex items-center justify-between">
+        <div className="px-3 py-2 bg-[#F7F8FA] flex items-center justify-between">
           <div className="text-sm">
             Resultados: <b>{rows.length}</b>
           </div>
-          <div className="text-xs text-black/50">Acción = recomendación (no cambia nada)</div>
+          <div className="text-xs text-[#5B6470]">Acción = recomendación (no cambia nada)</div>
         </div>
 
         <div className="space-y-3 p-3 md:hidden">
           {rows.length === 0 && !loading ? (
-            <div className="rounded-lg border bg-white p-4 text-sm text-black/60">No hay sugerencias en este rango. Probá ampliar fechas o sacar el filtro de sucursal.</div>
+            <div className="rounded-lg border bg-white p-4 text-sm text-[#5B6470]">No hay sugerencias en este rango. Probá ampliar fechas o sacar el filtro de sucursal.</div>
           ) : (
             rows.map((r, idx) => {
               const lvl = levelFromSuggestedPct(r.suggested_pct ?? null);
@@ -236,15 +236,15 @@ export default function Page() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-semibold leading-snug">{title}</div>
-                      <div className="mt-1 text-xs text-black/50">{r.supplier_name ?? "Proveedor —"}</div>
+                      <div className="mt-1 text-xs text-[#5B6470]">{r.supplier_name ?? "Proveedor —"}</div>
                     </div>
                     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${lvl.cls}`}>{lvl.label}</span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Costo</div><div className="font-semibold">{money(r.cost_net)}</div></div>
-                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Precio actual</div><div className="font-semibold">{money(r.current_price)}</div></div>
-                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Margen actual</div><div className="font-semibold">{pct(r.current_markup_pct)}</div></div>
-                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-black/50">Sugerencia</div><div className="font-semibold">{act} <span className="text-black/60">({pct(r.suggested_pct)})</span></div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-[#5B6470]">Costo</div><div className="font-semibold">{money(r.cost_net)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-[#5B6470]">Precio actual</div><div className="font-semibold">{money(r.current_price)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-[#5B6470]">Margen actual</div><div className="font-semibold">{pct(r.current_markup_pct)}</div></div>
+                    <div className="rounded-md bg-[#F7F8FA] p-2"><div className="text-[11px] text-[#5B6470]">Sugerencia</div><div className="font-semibold">{act} <span className="text-[#5B6470]">({pct(r.suggested_pct)})</span></div></div>
                   </div>
                   <div className="mt-3 rounded-md bg-[#E8F0FA] p-2 text-sm"><div className="text-[11px] text-[#1A5FA8]">Precio sugerido</div><div className="font-semibold">{money(r.suggested_price)}</div></div>
                   <div className="mt-2 text-sm text-black/70">{r.reason ?? "—"}</div>
@@ -256,7 +256,7 @@ export default function Page() {
 
         <div className="hidden overflow-x-auto md:block">
           <table className="min-w-[980px] w-full text-sm">
-            <thead className="bg-black/5">
+            <thead className="bg-[#F7F8FA]">
               <tr>
                 <th className="p-2 text-left">Producto</th>
                 <th className="p-2 text-left">Proveedor</th>
@@ -291,7 +291,7 @@ export default function Page() {
 
                     <td className="p-2 text-right">
                       <span className="font-semibold">{act}</span>{" "}
-                      <span className="text-black/60">({pct(r.suggested_pct)})</span>
+                      <span className="text-[#5B6470]">({pct(r.suggested_pct)})</span>
                     </td>
 
                     <td className="p-2 text-right">{money(r.suggested_price)}</td>
@@ -309,7 +309,7 @@ export default function Page() {
 
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td className="p-4 text-black/60" colSpan={9}>
+                  <td className="p-4 text-[#5B6470]" colSpan={9}>
                     No hay sugerencias en este rango. Probá ampliar fechas o sacar el filtro de sucursal.
                   </td>
                 </tr>

@@ -45,8 +45,7 @@ export default function PosLoginPage() {
         // ANTES de navegar, o la sesión offline queda sin forma de reautenticar
         // en silencio al volver la conexión.
         await persistPendingReauth(code, pin);
-        toast("Modo sin conexión — las ventas se guardarán y sincronizarán al volver internet", {
-          icon: "📵",
+        toast("Modo sin conexión: las ventas se guardan en esta caja y se envían al volver internet", {
           duration: 6000,
         });
         window.location.href = "/ventas";
@@ -64,90 +63,52 @@ export default function PosLoginPage() {
     }
   }
 
+  const disabled = loading || !code || !pin;
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#f0ede6" }}>
+    <div className="sj-login">
+      <header className="sj-login-top">
+        <img src="/logo-header.png" alt="Super Juampy" width={114} height={76} />
+      </header>
 
-      {/* Header rojo */}
-      <div style={{
-        background: "#CC2020", borderBottom: "4px solid #1A5FA8",
-        padding: "24px", display: "flex", flexDirection: "column",
-        alignItems: "center", gap: "4px",
-      }}>
-        <img
-          src="/logo-header.png"
-          alt="Super Juampy"
-          style={{ height: "76px", width: "auto", objectFit: "contain" }}
-        />
-        <p style={{ color: "rgba(255,255,255,0.75)", fontSize: "12px", margin: "8px 0 0" }}>
-          Sistema de gestion de caja
-        </p>
-      </div>
+      <div className="sj-login-body">
+        <div className="sj-panel sj-login-card">
+          <h1 className="sj-h1" style={{ fontSize: 22 }}>Ingreso de caja</h1>
+          <p className="mt-1 mb-5 text-sm text-[#5B6470]">Ingresá tu código de empleado y tu PIN.</p>
 
-      {/* Card login */}
-      <div style={{ flex: 1, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "32px 24px" }}>
-        <div style={{
-          background: "white", borderRadius: "16px", padding: "32px 28px",
-          width: "100%", maxWidth: "380px",
-          border: "1px solid #e0ddd5",
-          boxShadow: "0 2px 16px rgba(0,0,0,0.07)",
-        }}>
-          <h1 style={{ fontSize: "18px", fontWeight: "500", color: "#1a1a1a", margin: "0 0 6px" }}>
-            Ingreso de caja
-          </h1>
-          <p style={{ fontSize: "13px", color: "#888", margin: "0 0 24px" }}>
-            Ingresa tu codigo y PIN
-          </p>
-
-          <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <label style={{ fontSize: "13px", fontWeight: "500", color: "#555" }}>Codigo de empleado</label>
+          <form onSubmit={handleLogin} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Código de empleado
               <input
                 value={code}
                 onChange={e => setCode(e.target.value)}
                 autoFocus
+                inputMode="numeric"
+                autoComplete="username"
                 placeholder="Ej: 201"
-                style={{
-                  border: "1.5px solid #ddd", borderRadius: "8px",
-                  padding: "11px 13px", fontSize: "16px", outline: "none",
-                  width: "100%", boxSizing: "border-box",
-                }}
-                onFocus={e => (e.target.style.borderColor = "#1A5FA8")}
-                onBlur={e => (e.target.style.borderColor = "#ddd")}
+                className="sj-login-input"
               />
-            </div>
+            </label>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <label style={{ fontSize: "13px", fontWeight: "500", color: "#555" }}>PIN</label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              PIN
               <input
                 value={pin}
                 onChange={e => setPin(e.target.value)}
                 type="password"
                 inputMode="numeric"
+                autoComplete="current-password"
                 placeholder="••••"
-                style={{
-                  border: "1.5px solid #ddd", borderRadius: "8px",
-                  padding: "11px 13px", fontSize: "20px", outline: "none",
-                  width: "100%", boxSizing: "border-box", letterSpacing: "6px",
-                }}
-                onFocus={e => (e.target.style.borderColor = "#1A5FA8")}
-                onBlur={e => (e.target.style.borderColor = "#ddd")}
+                className="sj-login-input"
+                style={{ letterSpacing: "6px", fontSize: 20 }}
               />
-            </div>
+            </label>
 
-            <button
-              disabled={loading || !code || !pin}
-              style={{
-                background: loading || !code || !pin ? "#bbb" : "#CC2020",
-                color: "white", border: "none", borderRadius: "8px",
-                padding: "13px", fontSize: "15px", fontWeight: "500",
-                cursor: loading || !code || !pin ? "not-allowed" : "pointer",
-                marginTop: "4px", width: "100%",
-              }}
-            >
-              {loading ? "Ingresando..." : "Entrar"}
+            <button type="submit" disabled={disabled} className="sj-btn sj-btn-prim sj-login-btn">
+              {loading ? "Ingresando…" : "Entrar"}
             </button>
           </form>
         </div>
+        <p className="mt-4 text-center text-xs text-[#5B6470]">Sin conexión también podés entrar si ya ingresaste antes en esta caja.</p>
       </div>
     </div>
   );
