@@ -11,7 +11,8 @@ import { getPosEmployee, isOfflineSession, clearOfflineSessionFlag, logoutPos, c
 import { ensureSession, saveOfflineCredential, clearPersistedReauth } from "@/lib/offlineAuth";
 import { isMobileViewport, isStandalonePwa } from "@/lib/useIsMobile";
 import { addToQueue, getFailedQueue, retryFailedSale, discardFailedSale, type FailedSale } from "@/lib/offlineQueue";
-import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCache, getCacheSavedAt } from "@/lib/productCache";
+import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCache, getCacheSavedAt, getCachedProducts } from "@/lib/productCache";
+import { warmPluMap, findOfflineByPlu } from "@/lib/pluMap";
 import { useOnlineSync } from "@/lib/useOnlineSync";
 import OfflineSyncPanel from "@/components/OfflineSyncPanel";
 import CashShiftBanner from "@/app/_components/CashShiftBanner";
@@ -723,8 +724,19 @@ export default function VentasPage() {
   async function handleBalanzaBarcode(plu: string, price: number) {
     const pluInt = String(parseInt(plu, 10)); // "00009" → "9"
     try {
-      const res = await fetch(`/api/products/by-plu?plu=${encodeURIComponent(pluInt)}`);
-      const json = await res.json();
+      // Fase 6A: sin conexión (o si la consulta falla) se usa la lista de PLU guardada en la caja.
+      let json: { product?: { id: string; name: string; sku: string | null } | null };
+      const offlineLookup = () => ({ product: findOfflineByPlu(pluInt, selectedStoreId ? getCachedProducts(selectedStoreId) : null) });
+      if (!isOnlineRef.current) {
+        json = offlineLookup();
+      } else {
+        try {
+          const res = await fetch(`/api/products/by-plu?plu=${encodeURIComponent(pluInt)}`);
+          json = res.ok ? await res.json() : offlineLookup();
+        } catch {
+          json = offlineLookup();
+        }
+      }
       if (!json.product) {
         toast.error("Producto no encontrado. Configurá el PLU en el catálogo");
         setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -934,6 +946,7 @@ export default function VentasPage() {
   const { isOnline, pendingCount, syncing, sync, updatePending } = useOnlineSync({
     onReconnect: () => {
       if (selectedStoreIdRef.current) {
+        void warmPluMap();
         void warmCache(selectedStoreIdRef.current).then(() => {
           const sid = selectedStoreIdRef.current;
           if (sid) setCacheSyncedAt(getCacheSavedAt(sid));
@@ -1004,6 +1017,7 @@ export default function VentasPage() {
     });
     // Actualizar cache desde Supabase cuando hay conexión
     if (isOnline) {
+      void warmPluMap();
       void warmCache(selectedStoreId).then(() => {
         setCacheSyncedAt(getCacheSavedAt(selectedStoreId));
       });
@@ -1235,11 +1249,12 @@ if (opts?.source === "scanner" && /^\d{6,}$/.test(term)) {
   );
 
   if (exact) {
-    addToCartMaybeWeighted(exact);
+    addToCartMaybeWeighted(exact, { keepSearch: true });
   } else {
     toast.error(`Producto no encontrado: ${term}`);
   }
-  setSearch("");
+  // Fase 6A: no borrar un código nuevo que se esté escaneando.
+  setSearch((prev) => (prev.trim() === term || prev.trim() === "" ? "" : prev));
   setResults([]);
   setTimeout(() => searchInputRef.current?.focus(), 0);
   return;
@@ -1266,7 +1281,8 @@ if (opts?.autoAddFirst && ordered.length >= 1) {
     }
   }
 
-  function addToCartMaybeWeighted(p: ProductRow) {
+  // keepSearch (fase 6A): al agregar por lector, no borrar un código nuevo que se esté escaneando.
+  function addToCartMaybeWeighted(p: ProductRow, opts?: { keepSearch?: boolean }) {
     const isWeighted = Boolean((p as any).is_weighted);
 
     // A2: un producto sin precio de lista no entra al carrito (en vivo u
@@ -1313,10 +1329,10 @@ if (opts?.autoAddFirst && ordered.length >= 1) {
       return;
     }
 
-    addToCart(p);
+    addToCart(p, opts);
   }
 
-  function addToCart(p: ProductRow) {
+  function addToCart(p: ProductRow, opts?: { keepSearch?: boolean }) {
     if (isUnpricedLine({ base_unit_price: Number(p.price ?? 0) })) {
       toast.error(unpricedMessage([p.name]));
       return;
@@ -1368,7 +1384,7 @@ if (opts?.autoAddFirst && ordered.length >= 1) {
     });
     flashLastAdded(p.id);
 
-    setSearch("");
+    if (!opts?.keepSearch) setSearch("");
     setResults([]);
     setTimeout(() => searchInputRef.current?.focus(), 0);
   }
@@ -2194,8 +2210,21 @@ onKeyDown={(e) => {
     }
 
     const term = search.trim();
+    // Fase 6A: etiqueta de balanza leída con el cursor en el buscador.
+    const balanzaInSearch = parseBalanzaBarcode(term);
+    if (balanzaInSearch) {
+      setSearch("");
+      setResults([]);
+      void handleBalanzaBarcode(balanzaInSearch.plu, balanzaInSearch.price);
+      return;
+    }
     const isOwn4DigitSku = /^\d{4}$/.test(term); // SOLO 4 dígitos
     const isBarcode = /^\d{6,}$/.test(term); // código de barras real (lector USB)
+
+    // Fase 6A: el buscador se vacía apenas se lee un código, para que el
+    // siguiente escaneo (si llega antes de que termine esta búsqueda) no se
+    // pegue al anterior ni se borre a medias.
+    if (isBarcode) setSearch("");
 
     void handleSearch({
       term,
