@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { supabaseAdmin as supabase } from "@/lib/supabaseAdmin";
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { getSessionFromRequest, isSupervisor, unauthorized } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -15,10 +16,10 @@ const anthropic = new Anthropic({
 const BUSINESS_CACHE_VERSION = "fase8:";
 const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutos
 
-// supabase-js no lanza excepción en un error de query — devuelve {data: null,
-// error}. Sin este log, un error (columna inexistente, RPC rota, etc.) queda
-// enmascarado por el fallback `data ?? []` y el asistente responde como si
-// simplemente no hubiera datos, en vez de avisar que la query falló.
+async function completeRows(build: Parameters<typeof fetchAllPages>[0]) {
+  return { data: await fetchAllPages<Record<string, unknown>>(build), error: null };
+}
+
 function requireData(label: string, error: { message?: string } | null | undefined) {
   if (error) throw new Error(`Información incompleta: no se pudo consultar ${label}`);
 }
@@ -96,30 +97,23 @@ async function getBusinessData() {
     salesPrevMonth, topWeek, topMonth, lowStock,
     stores, allProducts, closures, stockMovements, activeOffers
   ] = await Promise.all([
-    supabase.from("sales").select("total, store_id, created_at, payment")
-      .eq("status", "confirmed")
-      .gte("created_at", `${todayAR}T00:00:00-03:00`)
-      .lte("created_at", `${todayAR}T23:59:59-03:00`),
-    supabase.from("sales").select("total, store_id")
-      .eq("status", "confirmed")
-      .gte("created_at", `${yesterdayAR}T00:00:00-03:00`)
-      .lte("created_at", `${yesterdayAR}T23:59:59-03:00`),
-    supabase.from("sales").select("total, store_id, created_at")
-      .eq("status", "confirmed")
-      .gte("created_at", weekAgo.toISOString()),
-    supabase.from("sales").select("total, store_id, created_at")
-      .eq("status", "confirmed")
-      .gte("created_at", monthAgo.toISOString()),
-    supabase.from("sales").select("total, store_id")
-      .eq("status", "confirmed")
-      .gte("created_at", twoMonthsAgo.toISOString())
-      .lte("created_at", monthAgo.toISOString()),
+    completeRows(() => supabase.from("pos_sales_business_day").select("total, store_id, created_at, payment")
+      .eq("status", "confirmed").eq("business_date", todayAR).order("id")),
+    completeRows(() => supabase.from("pos_sales_business_day").select("total, store_id")
+      .eq("status", "confirmed").eq("business_date", yesterdayAR).order("id")),
+    completeRows(() => supabase.from("pos_sales_business_day").select("total, store_id, created_at")
+      .eq("status", "confirmed").gte("business_date", weekAgoAR).order("id")),
+    completeRows(() => supabase.from("pos_sales_business_day").select("total, store_id, created_at")
+      .eq("status", "confirmed").gte("business_date", monthAgoAR).order("id")),
+    completeRows(() => supabase.from("pos_sales_business_day").select("total, store_id")
+      .eq("status", "confirmed").gte("created_at", twoMonthsAgo.toISOString())
+      .lt("business_date", monthAgoAR).order("id")),
     supabase.rpc("fn_top_products_range_all", { p_from: weekAgoAR, p_to: todayAR, p_limit: 10 }),
     supabase.rpc("fn_top_products_range_all", { p_from: monthAgoAR, p_to: todayAR, p_limit: 10 }),
     loadLowStock(),
     supabase.from("stores").select("id, name").eq("active", true),
-    supabase.from("products").select("id, name, price, cost_net, markup_rate, active")
-      .eq("active", true).gt("cost_net", 0).gt("price", 0),
+    completeRows(() => supabase.from("products").select("id, name, price, cost_net, markup_rate, active")
+      .eq("active", true).gt("cost_net", 0).gt("price", 0).order("id")),
     supabase.from("cash_closures").select("store_id, date, total_sales, total_cash, total_debit, total_credit, total_mp, total_cuenta_corriente, total_tickets").order("date", { ascending: false }).limit(10),
     supabase.from("stock_movements")
       .select("reason, product_id, qty, created_at, products!fk_stock_movements_product(name)")
@@ -156,10 +150,9 @@ async function getBusinessData() {
   // tuviera datos de meses anteriores (ver auditoria-motor-promos.md / fix
   // posterior de este mismo bug).
   const [salesHistoryRes, topSixMonthsRes] = await Promise.all([
-    supabase.from("v_sales_daily")
+    completeRows(() => supabase.from("v_sales_daily")
       .select("date, store_id, total, tickets")
-      .gte("date", twelveMonthsAgoAR)
-      .order("date", { ascending: true }),
+      .gte("date", twelveMonthsAgoAR).order("date").order("store_id")),
     supabase.rpc("fn_top_products_range_all", { p_from: sixMonthsAgoAR, p_to: todayAR, p_limit: 50 }),
   ]);
 
@@ -173,12 +166,11 @@ async function getBusinessData() {
 
   let productTrendsData: any[] = [];
   if (top50Ids.length > 0) {
-    const { data: trendsData, error: trendsError } = await supabase.from("v_sales_products")
+    const { data: trendsData } = await completeRows(() => supabase.from("v_sales_products")
       .select("date, product_id, product_name, units, revenue")
       .in("product_id", top50Ids)
       .gte("date", sixMonthsAgoAR)
-      .order("date", { ascending: true });
-    requireData("v_sales_products (tendencias_productos)", trendsError);
+      .order("date").order("product_id"));
     productTrendsData = trendsData ?? [];
   }
 
