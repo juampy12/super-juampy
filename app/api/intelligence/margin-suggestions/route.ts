@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
@@ -31,16 +32,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const { data, error } = await supabaseAdmin.rpc("margin_suggestions", {
+    const data = await fetchAllPages(() => supabaseAdmin.rpc("margin_suggestions", {
       p_date_from: date_from,
       p_date_to: date_to,
       p_store: store_id,
-    });
-
-    if (error) {
-      console.error("Error en margin_suggestions RPC:", error);
-      return NextResponse.json({ error: "Error al procesar la operación" }, { status: 500 });
-    }
+    }).order("sold_revenue", { ascending: false }).order("product_id"));
 
     const rows = (data ?? []).map((row: any) => {
       const current_price = row.price ?? null;

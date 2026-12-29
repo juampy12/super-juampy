@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
@@ -18,16 +19,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing date_from/date_to" }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin.rpc("register_cash_diff", {
+    const data = await fetchAllPages(() => supabaseAdmin.rpc("register_cash_diff", {
       p_date_from: dateFrom,
       p_date_to: dateTo,
       p_store_id: storeId,
-    });
-
-    if (error) {
-      console.error("Error en register_cash_diff RPC:", error);
-      return NextResponse.json({ error: "Error al procesar la operación" }, { status: 500 });
-    }
+    }).order("day", { ascending: false }).order("store_id").order("register_id"));
 
     return NextResponse.json({ rows: data ?? [] });
   } catch (e: any) {

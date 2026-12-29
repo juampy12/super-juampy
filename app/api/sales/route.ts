@@ -1,18 +1,10 @@
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
 function isUuid(v: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
-}
-
-function argentinaDayToUtcRange(dateParam: string) {
-  const startUtcIso = `${dateParam}T03:00:00.000Z`;
-  const d = new Date(`${dateParam}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  const nextDay = d.toISOString().slice(0, 10);
-  const endUtcIso = `${nextDay}T03:00:00.000Z`;
-  return { startUtcIso, endUtcIso };
 }
 
 export async function GET(req: Request) {
@@ -40,31 +32,17 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "to inválido (YYYY-MM-DD)" }, { status: 400 });
     }
 
-    let q = supabaseAdmin
-      .from("sales")
-      .select("id, created_at, total, store_id, register_id, payment, status")
-      .in("status", ["confirmed", "anulada"])
-      .order("created_at", { ascending: false })
-      .limit(500);
-
-    if (store_id) q = q.eq("store_id", store_id);
-    if (register_id) q = q.eq("register_id", register_id);
-    if (from) {
-      const { startUtcIso } = argentinaDayToUtcRange(from);
-      q = q.gte("created_at", startUtcIso);
-    }
-    if (to) {
-      const { endUtcIso } = argentinaDayToUtcRange(to);
-      q = q.lt("created_at", endUtcIso);
-    }
-
-    const { data, error } = await q;
-    if (error) {
-      console.error("Error leyendo ventas:", error);
-      return NextResponse.json({ error: "Error al procesar la operación" }, { status: 500 });
-    }
-
-    return NextResponse.json({ data: data ?? [] });
+    const data = await fetchAllPages(() => {
+      let query = supabaseAdmin.from("pos_sales_business_day")
+        .select("id, created_at, total, store_id, register_id, payment, status")
+        .order("created_at", { ascending: false }).order("id");
+      if (store_id) query = query.eq("store_id", store_id);
+      if (register_id) query = query.eq("register_id", register_id);
+      if (from) query = query.gte("business_date", from);
+      if (to) query = query.lte("business_date", to);
+      return query;
+    });
+    return NextResponse.json({ data });
   } catch (e) {
     console.error("Error en /api/sales:", e);
     return NextResponse.json({ error: "Error inesperado" }, { status: 500 });
