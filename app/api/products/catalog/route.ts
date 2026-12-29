@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   // Search/list mode
   let qb = supabaseAdmin
     .from("products")
-    .select("id, sku, plu, name, price, active", includeCount ? { count: "exact" } : undefined)
+    .select("id, sku, plu, name, price, active, is_weighted", includeCount ? { count: "exact" } : undefined)
     .order("name", { ascending: true })
     .range(offset, offset + limit - 1);
 
@@ -83,7 +83,7 @@ export async function POST(req: Request) {
       // Exact SKU first — return a prioritized set
       const { data: bySku, error: e1 } = await supabaseAdmin
         .from("products")
-        .select("id, sku, plu, name, price, active")
+        .select("id, sku, plu, name, price, active, is_weighted")
         .eq("sku", q)
         .eq("active", isActiveFlag)
         .limit(20);
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       const normQ = normalizeSku(q);
       const { data: candidates, error: e2 } = await supabaseAdmin
         .from("products")
-        .select("id, sku, plu, name, price, active")
+        .select("id, sku, plu, name, price, active, is_weighted")
         .ilike("sku", `%${normQ}`)
         .eq("active", isActiveFlag)
         .limit(50);

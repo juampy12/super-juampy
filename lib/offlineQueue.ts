@@ -167,6 +167,8 @@ export function addToQueue(
   idempotencyKey?: string,
   /** Fase 4.1: hora real de cobro (una venta recuperada tras recargar la página). */
   soldAt?: number,
+  /** Fase 7B: el servidor SÍ respondió, pero con error (5xx): no es falta de conexión. */
+  serverError?: boolean,
 ): string {
   const key = idempotencyKey ?? crypto.randomUUID();
   // Fase 4.1: si esa venta ya está en la cola (misma clave), no se agrega otra vez.
@@ -178,6 +180,7 @@ export function addToQueue(
     payload: { ...payload, idempotency_key: key },
     queuedAt: soldAt && Number.isFinite(soldAt) && soldAt <= Date.now() ? soldAt : Date.now(),
     attempts: 0,
+    ...(serverError ? { serverErrors: 1, firstServerErrorAt: Date.now() } : {}),
   };
   mutateList<QueuedSale>(QUEUE_KEY, (q) => (q.some((s) => s.payload.idempotency_key === key) ? q : [...q, sale]));
   return id;

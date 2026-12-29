@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   existing: null as null | Record<string, unknown>,
 }));
 
+// Fase 7B: la caja de la venta se da por activa en estas pruebas.
+vi.mock("@/lib/employeeAccess", () => ({ checkRegisterActive: async () => ({ ok: true }), getEmployeeAccess: async () => ({ status: "unknown" }) }));
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
   return { ...real, getSessionFromRequest: async () => ({ employee_id: "e1", role: "cashier", store_id: "s1", register_id: "r1" }) };

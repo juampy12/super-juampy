@@ -483,53 +483,6 @@ export default function VentasPage() {
     setPosEmployee(emp);
   }, [router]);
 
-  // ================= ROLES POS =================
-  type Role = "cajero" | "supervisor";
-
-  const [role, setRole] = useState<Role>(() => {
-    if (typeof window === "undefined") return "cajero";
-    return (localStorage.getItem("pos_role") as Role) || "cajero";
-  });
-
-  useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("pos_role", role);
-  }, [role]);
-
-  const [showPin, setShowPin] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-  const pendingActionRef = useRef<null | (() => void)>(null);
-
-  function requireSupervisor(action: () => void) {
-    if (role === "supervisor") return action();
-    pendingActionRef.current = action;
-    setPinInput("");
-    setShowPin(true);
-  }
-
-  async function submitPin() {
-    try {
-      const res = await fetch("/api/employee/verify-supervisor-pin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pinInput }),
-      });
-      const json = await res.json().catch(() => ({ ok: false }));
-      if (json.ok) {
-        setRole("supervisor");
-        setShowPin(false);
-        const fn = pendingActionRef.current;
-        pendingActionRef.current = null;
-        if (fn) fn();
-      } else {
-        toast.error("PIN incorrecto");
-        setPinInput("");
-      }
-    } catch {
-      toast.error("Error verificando PIN");
-      setPinInput("");
-    }
-  }
-
   function cancelSale() {
     clearPendingUndo();
     setItems([]);
@@ -670,11 +623,6 @@ export default function VentasPage() {
     } finally {
       setSaleItemsLoading(null);
     }
-  }
-
-  function lockSupervisor() {
-    setRole("cajero");
-    if (typeof window !== "undefined") localStorage.removeItem("pos_role");
   }
 
   // ================= D) MODO CAJERO RÁPIDO =================
@@ -1762,40 +1710,6 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                 onClick={cancelSale}
               >
                 Sí, cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showPin && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
-          <div className="w-full max-w-[360px] rounded-lg bg-white p-4 shadow-2xl border">
-            <div className="text-lg font-semibold mb-2">PIN supervisor</div>
-            <input
-              autoFocus
-              type="password"
-              className="w-full border rounded px-3 py-2"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitPin();
-                if (e.key === "Escape") setShowPin(false);
-              }}
-              placeholder="Ingresá PIN"
-            />
-            <div className="mt-3 flex gap-2 justify-end">
-              <button
-                className="sj-btn"
-                onClick={() => setShowPin(false)}
-              >
-                Cancelar
-              </button>
-              <button
-                className="sj-btn sj-btn-prim"
-                onClick={submitPin}
-              >
-                Confirmar
               </button>
             </div>
           </div>

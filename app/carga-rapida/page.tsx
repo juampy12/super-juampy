@@ -14,7 +14,7 @@ import { parseMoneyInput } from "@/lib/cashShift";
 
 type Product = { id: string; sku: string; plu: string | null; name: string; price: number; active: boolean; price_updated_at: string | null; is_weighted: boolean; exact: boolean };
 type Lookup =
-  | { status: "exists" | "exists_no_price"; code: string; product: Product }
+  | { status: "exists" | "exists_no_price"; code: string; product: Product; scale?: { plu: string; label_price: number } }
   | { status: "conflict" | "inactive"; code: string; products: Product[] }
   | { status: "scale"; code: string; plu: string; label_price: number }
   | { status: "catalog"; code: string; catalog: { ean: string; nombre: string | null; marca: string | null; cantidad: string | null; unidad: string | null }; suggested_name: string }
@@ -52,7 +52,7 @@ const BADGE: Record<string, { text: string; cls: string; help: string }> = {
   exists_no_price: { text: "Cargado sin precio", cls: "sj-chip-aviso", help: "Está cargado pero sin precio. Poné el precio y Enter." },
   inactive: { text: "Desactivado", cls: "sj-chip-aviso", help: "Este código existe pero está desactivado. Podés reactivarlo (queda registrado) o pasar al siguiente." },
   conflict: { text: "Código repetido", cls: "sj-chip-error", help: "Hay más de un producto activo con este código. No se elige ninguno: revisalos en Catálogo." },
-  scale: { text: "Etiqueta de balanza", cls: "sj-chip-info", help: "Es una etiqueta de balanza. Los pesables se cargan por PLU en Catálogo." },
+  scale: { text: "Etiqueta de balanza sin producto", cls: "sj-chip-aviso", help: "Ningún producto tiene este PLU. Creá el pesable (nombre y precio por kg) o asignale el PLU a un producto que ya existe." },
   invalid: { text: "Código inválido", cls: "sj-chip-error", help: "El código leído no es válido. Volvé a escanear." },
 };
 
@@ -64,6 +64,11 @@ export default function CargaRapidaPage() {
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
   const [price, setPrice] = useState("");
+  // Fase 7B: balanza (pesables)
+  const [scaleEdit, setScaleEdit] = useState(false);
+  const [scalePlu, setScalePlu] = useState("");
+  const [assignQuery, setAssignQuery] = useState("");
+  const [assignResults, setAssignResults] = useState<Array<{ id: string; sku: string | null; name: string; plu: string | null; is_weighted: boolean | null }>>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<Done | null>(null);
@@ -128,6 +133,10 @@ export default function CargaRapidaPage() {
     setPrice("");
     setNameTouched(false);
     setName("");
+    setScaleEdit(false);
+    setScalePlu("");
+    setAssignQuery("");
+    setAssignResults([]);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), LOOKUP_TIMEOUT_MS);
     const t0 = performance.now();
@@ -147,7 +156,7 @@ export default function CargaRapidaPage() {
       if (json.status === "catalog") {
         setName(json.suggested_name);
         requestFocus("price");
-      } else if (json.status === "none") {
+      } else if (json.status === "none" || json.status === "scale") {
         requestFocus("name");
       } else if (json.status === "exists" || json.status === "exists_no_price") {
         requestFocus("price");
@@ -176,7 +185,7 @@ export default function CargaRapidaPage() {
 
   async function save() {
     if (!lookup || savingRef.current) return;
-    const isNew = lookup.status === "catalog" || lookup.status === "none";
+    const isNew = lookup.status === "catalog" || lookup.status === "none" || lookup.status === "scale";
     const target = lookup.status === "exists" || lookup.status === "exists_no_price" ? lookup.product : null;
     if (!isNew && !target) return;
 
@@ -211,7 +220,11 @@ export default function CargaRapidaPage() {
     const t0 = performance.now();
     try {
       const body = isNew
-        ? { action: "create", code: lookup.code, name: name.trim(), price: value }
+        ? lookup.status === "scale"
+          // Pesable nuevo: el código de la etiqueta cambia con cada peso, así que
+          // el producto se identifica por su PLU (código interno PLU<número>).
+          ? { action: "create", code: `PLU${lookup.plu}`, name: name.trim(), price: value, plu: lookup.plu, is_weighted: true }
+          : { action: "create", code: lookup.code, name: name.trim(), price: value }
         : { action: "price", product_id: target?.id, price: value, expected_updated_at: target?.price_updated_at ?? null };
       const res = await fetch("/api/products/quick-load", {
         method: "POST",
@@ -246,6 +259,51 @@ export default function CargaRapidaPage() {
       clearTimeout(timer);
       savingRef.current = false;
       setSaving(false);
+    }
+  }
+
+  // Fase 7B: marcar un producto existente como pesable con su PLU (sin duplicarlo).
+  async function saveScale(productId: string, plu: string) {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/products/quick-load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "scale", product_id: productId, plu, is_weighted: true }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; plu?: string };
+      if (!res.ok || !json.ok) {
+        setError(json.error ?? `No se pudo guardar la balanza (error ${res.status}).`);
+        return;
+      }
+      setFlash({ at: Date.now(), kind: "igual", name: `Pesable con PLU ${json.plu}`, price: NaN });
+      savingRef.current = false;
+      setSaving(false);
+      if (code) await doLookup(code);
+    } catch {
+      setError("Sin conexión o el servidor no respondió. Reintentá.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function searchAssign(q: string) {
+    setAssignQuery(q);
+    if (q.trim().length < 2) { setAssignResults([]); return; }
+    try {
+      const res = await fetch("/api/products/catalog", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: q.trim(), active: "true", limit: 8 }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { data?: Array<{ id: string; sku: string | null; name: string; plu: string | null; is_weighted: boolean | null }> };
+      setAssignResults(json.data ?? []);
+    } catch {
+      setAssignResults([]);
     }
   }
 
@@ -323,7 +381,7 @@ export default function CargaRapidaPage() {
 
   const status = lookup?.status;
   const badge = status ? BADGE[status] : null;
-  const isNew = status === "catalog" || status === "none";
+  const isNew = status === "catalog" || status === "none" || status === "scale";
   const isExisting = status === "exists" || status === "exists_no_price";
   const canSave = isNew || isExisting;
   const existing = lookup && (lookup.status === "exists" || lookup.status === "exists_no_price") ? lookup.product : null;
@@ -417,6 +475,20 @@ export default function CargaRapidaPage() {
                         <span>Precio actual <b>{existing.price > 0 ? money(existing.price) : "sin precio"}</b></span>
                         {existing.price_updated_at && existing.price > 0 ? <span>Actualizado el {dateAR(existing.price_updated_at)}</span> : null}
                       </div>
+                      <div className="mt-1 text-xs text-[#5B6470]" data-testid="scale-info">
+                        {existing.is_weighted ? (
+                          <span>Se vende por balanza{existing.plu ? <>, PLU <b>{existing.plu}</b></> : ", sin PLU"}{lookup.status !== "conflict" && lookup.status !== "inactive" && "scale" in lookup && lookup.scale ? ` (etiqueta de ${money(lookup.scale.label_price)})` : ""}</span>
+                        ) : !scaleEdit ? (
+                          <button type="button" className="sj-link" data-testid="scale-edit" onClick={() => { setScaleEdit(true); setScalePlu(""); }}>Se vende por balanza (asignar PLU)</button>
+                        ) : (
+                          <span className="inline-flex items-center gap-2">
+                            PLU
+                            <input data-testid="scale-plu" value={scalePlu} onChange={(e) => setScalePlu(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} inputMode="numeric" className="w-20 border rounded px-2 py-1" placeholder="ej: 9" />
+                            <button type="button" className="sj-btn h-8" data-testid="scale-save" disabled={saving || !scalePlu} onClick={() => void saveScale(existing.id, scalePlu)}>Guardar</button>
+                            <button type="button" className="sj-link" onClick={() => setScaleEdit(false)}>Cancelar</button>
+                          </span>
+                        )}
+                      </div>
                     </>
                   )}
 
@@ -444,7 +516,7 @@ export default function CargaRapidaPage() {
                 {canSave && (
                   <div className="sj-carga-precio">
                     <label className="block">
-                      <span className="sj-lbl">{isExisting && status === "exists" ? "Precio nuevo (Enter vacío = igual)" : "Precio de venta"}</span>
+                      <span className="sj-lbl">{isExisting && status === "exists" ? (existing?.is_weighted ? "Precio nuevo por kg (Enter vacío = igual)" : "Precio nuevo (Enter vacío = igual)") : status === "scale" ? "Precio por kg" : "Precio de venta"}</span>
                       <span className="sj-campo-box sj-campo-foco sj-carga-precio-box">
                         <span className="text-[#5B6470]">$</span>
                         <input
@@ -494,7 +566,23 @@ export default function CargaRapidaPage() {
               )}
 
               {lookup.status === "scale" && (
-                <div className="mx-5 mb-4 rounded-md bg-[#E8F0FA] p-3 text-sm text-[#1A5FA8] num">PLU {lookup.plu}, importe de la etiqueta {money(lookup.label_price)}</div>
+                <div className="mx-5 mb-4 rounded-md bg-[#E8F0FA] p-3 text-sm text-[#1A5FA8]" data-testid="scale-unassigned">
+                  <div className="num">PLU <b>{lookup.plu}</b>, importe de la etiqueta {money(lookup.label_price)}. Arriba podés crear el producto pesable con este PLU.</div>
+                  <div className="mt-2">
+                    <label className="block text-xs text-[#3B424B]">¿El producto ya existe? Buscalo y asignale el PLU {lookup.plu}:</label>
+                    <input data-testid="scale-assign-search" value={assignQuery} onChange={(e) => void searchAssign(e.target.value)} className="mt-1 w-full border rounded px-2 py-1 text-[#1F2328]" placeholder="Nombre o código" />
+                    {assignResults.length > 0 && (
+                      <ul className="mt-1 divide-y rounded border bg-white text-[#1F2328]" data-testid="scale-assign-results">
+                        {assignResults.map((p) => (
+                          <li key={p.id} className="flex items-center justify-between gap-2 px-2 py-1">
+                            <span className="min-w-0 truncate">{p.name} <span className="text-xs text-[#5B6470]">{p.sku}{p.plu ? `, PLU ${p.plu}` : ""}</span></span>
+                            <button type="button" className="sj-btn h-8 shrink-0" disabled={saving} onClick={() => void saveScale(p.id, lookup.plu)}>Asignar PLU {lookup.plu}</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -502,7 +590,7 @@ export default function CargaRapidaPage() {
           {error && <div role="alert" data-testid="error" className="mx-5 mb-4 rounded-md bg-[#FCE8EE] p-3 text-sm text-[#9F1239]">{error}</div>}
 
           <div className="sj-carga-pie">
-            El precio es el mismo para todas las sucursales. No cambia stock, costos ni ofertas. Para pesables, PLU o stock inicial usá <Link href="/catalogo" className="underline">Catálogo</Link>.
+            El precio es el mismo para todas las sucursales. No cambia stock, costos ni ofertas. Los pesables se configuran escaneando su etiqueta o con «Se vende por balanza». Para stock inicial usá <Link href="/catalogo" className="underline">Catálogo</Link>.
           </div>
         </section>
       </div>

@@ -218,10 +218,10 @@ export default function ConfirmSaleButton({
     // (memoria llena / storage dañado), NO se da la venta por hecha: alerta
     // bien visible, el carrito queda como está y se conserva el mismo key
     // (si la venta llegó al servidor igual, un reintento no la duplica).
-    async function enqueue(): Promise<boolean> {
+    async function enqueue(serverError = false): Promise<boolean> {
       const { addToQueue } = await import("@/lib/offlineQueue");
       try {
-        addToQueue(payload, currentKey, getPendingConfirm()?.startedAt);
+        addToQueue(payload, currentKey, getPendingConfirm()?.startedAt, serverError);
         clearPendingConfirm(currentKey);
       } catch (e) {
         console.error("No se pudo guardar la venta en la cola offline:", e);
@@ -284,8 +284,15 @@ export default function ConfirmSaleButton({
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { key_reused?: boolean; error?: string; details?: string };
         if (res.status >= 500) {
-          // 5xx: servidor caído o error transitorio → encolar con el mismo key.
-          await enqueue();
+          // 5xx: el servidor respondió con error (no es falta de conexión) →
+          // encolar con el mismo key para reintentar, pero AVISAR distinto que
+          // una venta offline: si se repite, la ve un supervisor.
+          if (await enqueue(true)) {
+            toast.error(
+              "El sistema respondió con un error (no es la conexión). La venta quedó guardada en la caja y se reintenta sola; si el aviso se repite, llamá al supervisor.",
+              { duration: 12000, id: "venta-error-servidor" },
+            );
+          }
         } else if (res.status === 401) {
           // Sesión expirada: encolar la venta para no perderla y avisar al cajero.
           if (await enqueue()) {
@@ -303,7 +310,7 @@ export default function ConfirmSaleButton({
             idempotencyKeyRef.current = crypto.randomUUID();
           }
           // Si no, se conserva el key: misma venta, el usuario puede corregir y reintentar.
-          alert("Error al confirmar: " + (json?.error ?? json?.details ?? `HTTP ${res.status}`));
+          alert("La venta NO se registró: " + (json?.error ?? json?.details ?? `HTTP ${res.status}`) + "\n\nCorregí lo indicado y volvé a cobrar.");
         }
         return;
       }

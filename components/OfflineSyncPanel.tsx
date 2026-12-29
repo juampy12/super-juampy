@@ -57,8 +57,8 @@ export default function OfflineSyncPanel({ refreshKey, onClose, onOpenFailed }: 
               <li key={s.id} className="flex items-center justify-between px-3 py-2">
                 <span>Cobrada {when(s.queuedAt)}</span>
                 <span className="font-medium">{money(s.payload.total)}</span>
-                <span className="text-xs text-neutral-500">
-                  {(s.serverErrors ?? 0) > 0 ? `servidor con error (${s.serverErrors})` : s.attempts > 0 ? `${s.attempts} rechazo(s)` : "esperando"}
+                <span className={(s.serverErrors ?? 0) > 0 ? "text-xs font-medium text-red-700" : "text-xs text-neutral-500"} data-testid="offline-pending-state">
+                  {(s.serverErrors ?? 0) > 0 ? `el sistema respondió con error (${s.serverErrors}); se reintenta` : s.attempts > 0 ? `${s.attempts} rechazo(s)` : "esperando conexión"}
                 </span>
               </li>
             ))}

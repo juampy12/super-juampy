@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { forbidden, getSessionFromRequest, isSupervisor, unauthorized } from "@/lib/session";
 import { cleanCode, lookupProductCode } from "@/lib/productLookup";
 import { parseMoneyInput } from "@/lib/cashShift";
+import { applyScaleConfig, findPluOwner, normalizePlu } from "@/lib/scaleConfig";
 
 // Fase 3 — Carga rápida de mercadería (lector de códigos de barras).
 //  GET  ?code=…                         qué es el código (lib/productLookup.ts)
@@ -66,6 +67,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Cuerpo inválido" }, { status: 400 });
   }
   const t0 = Date.now();
+
+  // Fase 7B: configurar un producto existente como pesable con su PLU (sin duplicarlo).
+  if (body.action === "scale") {
+    const productId = typeof body.product_id === "string" ? body.product_id : "";
+    if (!UUID_RE.test(productId)) return NextResponse.json({ ok: false, error: "product_id inválido" }, { status: 400 });
+    const r = await applyScaleConfig(productId, { plu: body.plu, is_weighted: body.is_weighted ?? true });
+    if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status });
+    return NextResponse.json({ ok: true, is_weighted: r.is_weighted, plu: r.plu, ms: Date.now() - t0 });
+  }
+
   const price = parseMoneyInput(body.price);
   if (price === null || price <= 0 || price > MAX_PRICE) {
     return NextResponse.json({ ok: false, error: "Ingresá un precio válido (mayor a 0)" }, { status: 400 });
@@ -76,19 +87,34 @@ export async function POST(req: Request) {
     const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
     if (!code || code.length > 64 || /\s/.test(code)) return NextResponse.json({ ok: false, error: "Código inválido" }, { status: 400 });
     if (name.length < 2 || name.length > 200) return NextResponse.json({ ok: false, error: "Ingresá el nombre del producto" }, { status: 400 });
+    // Fase 7B: alta de un pesable con su PLU (etiqueta de balanza sin producto).
+    const pluParse = normalizePlu(body.plu);
+    if (!pluParse.ok) return NextResponse.json({ ok: false, error: pluParse.error }, { status: 400 });
+    const plu = pluParse.plu;
+    const isWeighted = Boolean(plu) || body.is_weighted === true;
+    if (plu) {
+      const owner = await findPluOwner(plu, null);
+      if (owner) return NextResponse.json({ ok: false, error: `El PLU ${plu} ya lo usa "${owner.name}"` }, { status: 409 });
+    }
     const { data, error } = await run<CreateRow[]>(supabaseAdmin.rpc("product_quick_create", {
       p_code: code,
       p_name: name,
       p_price: price,
       p_employee_id: session.employee_id,
-      p_is_weighted: false,
+      p_is_weighted: isWeighted,
     }));
     if (error) return rpcError(error);
     const r = (data ?? [])[0];
     if (!r) return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     const product = r.product_id ? { id: r.product_id, sku: r.sku, name: r.name, price: Number(r.price ?? 0), active: r.active } : null;
     if (r.status === "created" || r.status === "already_created") {
-      return NextResponse.json({ ok: true, status: r.status, product, ms: Date.now() - t0 });
+      if (plu && r.product_id) {
+        const sc = await applyScaleConfig(r.product_id, { plu, is_weighted: true });
+        if (!sc.ok) {
+          return NextResponse.json({ ok: true, status: r.status, product, warning: `Producto creado, pero el PLU no se asignó: ${sc.error}`, ms: Date.now() - t0 });
+        }
+      }
+      return NextResponse.json({ ok: true, status: r.status, product: product ? { ...product, is_weighted: isWeighted, plu } : product, ms: Date.now() - t0 });
     }
     const msg =
       r.status === "conflict" ? "Hay más de un producto activo con ese código: revisalo en Catálogo"

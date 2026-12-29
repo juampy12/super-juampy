@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { signSession } from "@/lib/jwt";
 import { isBlocked, recordFailure, resetFailures } from "@/lib/rateLimiter";
+import { getEmployeeAccess } from "@/lib/employeeAccess";
 
 function getIp(req: NextRequest): string {
   return (
@@ -54,6 +55,13 @@ export async function POST(req: NextRequest) {
     }
 
     resetFailures(ip);
+
+    // Fase 7B: no se entra con un empleado desactivado ni con una caja o
+    // sucursal desactivada (PIN correcto, pero no puede operar).
+    const access = await getEmployeeAccess(emp.employee_id, { fresh: true });
+    if (access.status === "denied") {
+      return NextResponse.json({ error: access.reason, inactive: true }, { status: 403 });
+    }
 
     const token = await signSession({
       employee_id: emp.employee_id,

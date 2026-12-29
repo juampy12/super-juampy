@@ -1,13 +1,27 @@
 import { verifySession, SessionPayload } from "./jwt";
+import { getEmployeeAccess } from "./employeeAccess";
 
 export type { SessionPayload };
 
+/**
+ * Sesión del pedido. Fase 7B: además de validar el token, confirma en la base
+ * que el empleado siga activo (y, si es cajero, que su caja y su sucursal
+ * sigan activas). El rol, la sucursal y la caja salen de la base: un cambio de
+ * rol o de caja rige sin esperar a que venza el token.
+ */
 export async function getSessionFromRequest(req: Request): Promise<SessionPayload | null> {
   const header = req.headers.get("cookie") ?? "";
   const match = /(?:^|;)\s*sj_pos_auth=([^;]+)/.exec(header);
   const token = match ? decodeURIComponent(match[1]) : null;
   if (!token) return null;
-  return verifySession(token);
+  const session = await verifySession(token);
+  if (!session) return null;
+  const access = await getEmployeeAccess(session.employee_id);
+  if (access.status === "denied") return null;
+  if (access.status === "ok") {
+    return { ...session, role: access.role, store_id: access.store_id, register_id: access.register_id };
+  }
+  return session; // la base no respondió: se usan los datos del token
 }
 
 export function isSupervisor(session: SessionPayload): boolean {

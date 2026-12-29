@@ -30,7 +30,7 @@ export type LookupProduct = {
 export type CatalogRef = { ean: string; nombre: string | null; marca: string | null; cantidad: string | null; unidad: string | null };
 
 export type LookupResult =
-  | { status: "exists" | "exists_no_price"; code: string; product: LookupProduct }
+  | { status: "exists" | "exists_no_price"; code: string; product: LookupProduct; scale?: { plu: string; label_price: number } }
   | { status: "conflict"; code: string; products: LookupProduct[] }
   | { status: "inactive"; code: string; products: LookupProduct[] }
   | { status: "scale"; code: string; plu: string; label_price: number }
@@ -80,7 +80,21 @@ export async function lookupProductCode(raw: unknown): Promise<LookupResult> {
   if (matches.length > 0) return { status: "inactive", code, products: matches };
 
   const scale = parseScaleLabel(code);
-  if (scale) return { status: "scale", code, plu: scale.plu, label_price: scale.price };
+  if (scale) {
+    // Fase 7B: si el PLU ya está asignado a un producto activo, es ese producto
+    // (se puede actualizar su precio por kg como cualquier otro).
+    const { data: byPlu } = (await supabaseAdmin
+      .from("products")
+      .select("id, sku, plu, name, price, active, price_updated_at, is_weighted")
+      .eq("plu", scale.plu)
+      .eq("active", true)
+      .limit(2)) as { data: MatchRow[] | null };
+    if (byPlu && byPlu.length === 1) {
+      const p = { ...byPlu[0], price: Number(byPlu[0].price ?? 0), exact: false } as LookupProduct;
+      return { status: p.price > 0 ? "exists" : "exists_no_price", code, product: p, scale: { plu: scale.plu, label_price: scale.price } };
+    }
+    return { status: "scale", code, plu: scale.plu, label_price: scale.price };
+  }
 
   const ean = catalogEan(code);
   if (!ean) return { status: "none", code };

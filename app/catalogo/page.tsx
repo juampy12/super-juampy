@@ -36,6 +36,7 @@ type ProductMini = {
   name: string;
   price: number | null;
   active: boolean | null;
+  is_weighted?: boolean | null;
 };
 
 type CatalogRef = {
@@ -369,12 +370,14 @@ export default function CatalogoPage() {
   const [selected, setSelected] = useState<ProductMini | null>(null);
   const [editName, setEditName] = useState("");
   const [editPlu, setEditPlu] = useState("");
+  const [editWeighted, setEditWeighted] = useState(false);
   const [working, setWorking] = useState(false);
 
   function pick(p: ProductMini) {
     setSelected(p);
     setEditName(p.name ?? "");
     setEditPlu(p.plu ?? "");
+    setEditWeighted(Boolean(p.is_weighted));
   }
 
   // ✅ NUEVO: cargar TODOS los desactivados al tildar
@@ -488,13 +491,18 @@ export default function CatalogoPage() {
     if (!isSupervisor) { toast.error("Solo supervisor puede editar productos."); return; }
     if (!selected?.id) return;
 
-    // Un PLU mal cargado hace que la balanza no encuentre el pesable en caja.
+    // Fase 7B: pesable + PLU se guardan juntos. Con PLU queda pesable; si se
+    // destilda "pesable", se quita el PLU. Un PLU mal cargado hace que la
+    // balanza no encuentre el producto en caja.
     const oldPlu = selected.plu ?? "";
-    const newPlu = editPlu.trim();
-    if (newPlu !== oldPlu) {
+    const newPlu = editWeighted ? editPlu.trim() : "";
+    const oldWeighted = Boolean(selected.is_weighted);
+    if (newPlu !== oldPlu || editWeighted !== oldWeighted) {
       const ok = window.confirm(
-        `¿Cambiar el PLU de "${selected.name}"?\n\nPLU ${oldPlu || "(sin PLU)"} → ${newPlu || "(sin PLU)"}\n\n` +
-        `Si el PLU no coincide con el de la balanza, este pesable no se va a encontrar en caja.\n\n¿Confirmás?`
+        `¿Cambiar la configuración de balanza de "${selected.name}"?\n\n` +
+        `Pesable: ${oldWeighted ? "sí" : "no"} → ${editWeighted ? "sí" : "no"}\n` +
+        `PLU: ${oldPlu || "(sin PLU)"} → ${newPlu || "(sin PLU)"}\n\n` +
+        `Si el PLU no coincide con el de la balanza, este producto no se va a encontrar en caja.\n\n¿Confirmás?`
       );
       if (!ok) return;
     }
@@ -504,15 +512,17 @@ export default function CatalogoPage() {
       const res = await fetch("/api/products/update-plu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: selected.id, plu: editPlu.trim() || null }),
+        body: JSON.stringify({ id: selected.id, plu: newPlu || null, is_weighted: editWeighted }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!json?.ok) { toast.error(`Error guardando PLU: ${json?.error ?? "desconocido"}`); return; }
+      if (!json?.ok) { toast.error(`No se guardó: ${json?.error ?? "error desconocido"}`); return; }
 
-      const updated = { ...selected, plu: editPlu.trim() || null };
+      const updated = { ...selected, plu: json.plu ?? null, is_weighted: Boolean(json.is_weighted) };
       setSelected(updated);
+      setEditPlu(updated.plu ?? "");
+      setEditWeighted(Boolean(updated.is_weighted));
       setResults((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      toast.success("PLU actualizado");
+      toast.success(updated.is_weighted ? `Pesable con PLU ${updated.plu ?? "(sin PLU)"}` : "Ya no es pesable");
     } finally {
       setWorking(false);
     }
@@ -1023,16 +1033,29 @@ export default function CatalogoPage() {
                   </div>
 
                   <div className="md:col-span-2">
+                    <label className="flex items-center gap-2 text-sm text-[#3B424B] mb-1">
+                      <input
+                        type="checkbox"
+                        checked={editWeighted}
+                        onChange={(e) => setEditWeighted(e.target.checked)}
+                        disabled={!isSupervisor}
+                        data-testid="catalog-weighted"
+                      />
+                      Se vende por balanza (pesable)
+                    </label>
                     <label className="text-sm text-[#5B6470]">
                       PLU (balanza){" "}
-                      <span className="text-xs text-[#68707C]">— código corto para etiquetas de peso, ej: 9</span>
+                      <span className="text-xs text-[#68707C]">— el número del producto en la balanza (1 a 5 dígitos), ej: 9</span>
                     </label>
                     <div className="flex gap-2">
                       <input
-                        className="border rounded px-3 py-2 w-32"
-                        value={editPlu}
-                        onChange={(e) => setEditPlu(e.target.value)}
-                        placeholder="ej: 9"
+                        className="border rounded px-3 py-2 w-32 disabled:bg-[#F3F4F6]"
+                        value={editWeighted ? editPlu : ""}
+                        onChange={(e) => setEditPlu(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))}
+                        inputMode="numeric"
+                        placeholder={editWeighted ? "ej: 9" : "no pesable"}
+                        disabled={!editWeighted}
+                        data-testid="catalog-plu"
                       />
                       <button
                         className="px-4 py-2 rounded bg-[#1A5FA8] text-white disabled:opacity-50"
@@ -1040,7 +1063,7 @@ export default function CatalogoPage() {
                         disabled={working || !isSupervisor}
                         type="button"
                       >
-                        {working ? "..." : "Guardar PLU"}
+                        {working ? "..." : "Guardar balanza"}
                       </button>
                     </div>
                   </div>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkRegisterActive } from "@/lib/employeeAccess";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   forbidCashierRegisterMismatch,
@@ -375,6 +376,14 @@ export async function POST(req: Request) {
         }
         return NextResponse.json({ ok: true, saleId: existing.id, duplicate: true, status: existing.status });
       }
+    }
+
+    // Fase 7B: no se registran ventas en una caja o sucursal desactivada, ni en
+    // una caja de otra sucursal (la base no lo controla). Va después del dedup:
+    // una venta que ya se había guardado se sigue reconociendo como tal.
+    const regCheck = await checkRegisterActive(storeId, register_id as string);
+    if (!regCheck.ok) {
+      return NextResponse.json({ error: regCheck.error }, { status: regCheck.transient ? 503 : 403 });
     }
 
     let items = rawItems
