@@ -1,4 +1,3 @@
-import { fetchAllPages } from "@/lib/fetchAllRows";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
@@ -32,17 +31,24 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "to inválido (YYYY-MM-DD)" }, { status: 400 });
     }
 
-    const data = await fetchAllPages(() => {
-      let query = supabaseAdmin.from("pos_sales_business_day")
-        .select("id, created_at, total, store_id, register_id, payment, status")
-        .order("created_at", { ascending: false }).order("id");
-      if (store_id) query = query.eq("store_id", store_id);
-      if (register_id) query = query.eq("register_id", register_id);
-      if (from) query = query.gte("business_date", from);
-      if (to) query = query.lte("business_date", to);
-      return query;
+    const offset = Number(searchParams.get("offset") ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      return NextResponse.json({ error: "Página inválida" }, { status: 400 });
+    }
+    const pageSize = 250;
+    let query = supabaseAdmin.from("pos_sales_business_day")
+      .select("id, created_at, total, store_id, register_id, payment, status")
+      .order("created_at", { ascending: false }).order("id");
+    if (store_id) query = query.eq("store_id", store_id);
+    if (register_id) query = query.eq("register_id", register_id);
+    if (from) query = query.gte("business_date", from);
+    if (to) query = query.lte("business_date", to);
+    const { data, error } = await query.range(offset, offset + pageSize);
+    if (error) throw error;
+    return NextResponse.json({
+      data: (data ?? []).slice(0, pageSize),
+      next_offset: (data?.length ?? 0) > pageSize ? offset + pageSize : null,
     });
-    return NextResponse.json({ data });
   } catch (e) {
     console.error("Error en /api/sales:", e);
     return NextResponse.json({ error: "Error inesperado" }, { status: 500 });

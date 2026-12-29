@@ -283,11 +283,18 @@ export default function SalesHistorialPage() {
       if (filterRegister) sp.set("register_id", filterRegister);
       if (fromDate) sp.set("from", fromDate);
       if (toDate) sp.set("to", toDate);
-      const res = await fetch(`/api/sales?${sp.toString()}`, { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? "Error al cargar ventas");
+      const sales: Record<string, unknown>[] = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        sp.set("offset", String(offset));
+        const res = await fetch(`/api/sales?${sp.toString()}`, { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error ?? "Error al cargar ventas");
+        sales.push(...json.data);
+        offset = json.next_offset ?? null;
+      }
 	      setSales(
-	        (json.data ?? []).map((r: any) => ({
+	        sales.map((r: any) => ({
 	          id: r.id,
 	          created_at: r.created_at,
 	          total: Number(r.total ?? 0),
