@@ -2,51 +2,51 @@ BEGIN;
 CREATE OR REPLACE FUNCTION public.fill_sale_item_prices()
  RETURNS trigger
  LANGUAGE plpgsql
-AS $function$
-begin
-  -- Solo garantizo unit_price si viene vacío (sin tocar qty/quantity)
-  if (NEW.unit_price is null or (NEW.unit_price = 0 and current_setting('sj.exact_sale_subtotal', true) IS DISTINCT FROM 'on')) then
-    if exists (
-      select 1 from information_schema.columns
-      where table_schema='public' and table_name='products' and column_name='price'
-    ) then
-      select price into NEW.unit_price
-      from public.products
-      where id = NEW.product_id;
-      NEW.unit_price := coalesce(NEW.unit_price, 0);
-    else
-      NEW.unit_price := coalesce(NEW.unit_price, 0);
-    end if;
-  end if;
-  return NEW;
-end;
+AS $function$
+begin
+  -- Solo garantizo unit_price si viene vacío (sin tocar qty/quantity)
+  if (NEW.unit_price is null or (NEW.unit_price = 0 and current_setting('sj.exact_sale_subtotal', true) IS DISTINCT FROM 'on')) then
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema='public' and table_name='products' and column_name='price'
+    ) then
+      select price into NEW.unit_price
+      from public.products
+      where id = NEW.product_id;
+      NEW.unit_price := coalesce(NEW.unit_price, 0);
+    else
+      NEW.unit_price := coalesce(NEW.unit_price, 0);
+    end if;
+  end if;
+  return NEW;
+end;
 $function$;
 CREATE OR REPLACE FUNCTION public.compute_sale_item_subtotal()
  RETURNS trigger
  LANGUAGE plpgsql
-AS $function$
-declare
-  v_qty numeric;
-begin
-  v_qty := coalesce(
-    nullif( (to_jsonb(NEW)->>'quantity'), '' )::numeric,
-    nullif( (to_jsonb(NEW)->>'qty'), '' )::numeric,
-    1::numeric
-  );
+AS $function$
+declare
+  v_qty numeric;
+begin
+  v_qty := coalesce(
+    nullif( (to_jsonb(NEW)->>'quantity'), '' )::numeric,
+    nullif( (to_jsonb(NEW)->>'qty'), '' )::numeric,
+    1::numeric
+  );
   IF TG_OP = 'INSERT' AND current_setting('sj.exact_sale_subtotal', true) = 'on' THEN
     RETURN NEW;
   END IF;
-  NEW.unit_price := coalesce(NEW.unit_price, 0);
-
-  if exists(
-    select 1 from information_schema.columns
-    where table_schema='public' and table_name='sale_items' and column_name='subtotal'
-  ) then
-    NEW.subtotal := round(v_qty * NEW.unit_price, 2);
-  end if;
-
-  return NEW;
-end;
+  NEW.unit_price := coalesce(NEW.unit_price, 0);
+
+  if exists(
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='sale_items' and column_name='subtotal'
+  ) then
+    NEW.subtotal := round(v_qty * NEW.unit_price, 2);
+  end if;
+
+  return NEW;
+end;
 $function$;
 CREATE OR REPLACE FUNCTION public.pos_confirm_sale(p_store_id uuid, p_register_id uuid, p_items jsonb, p_total numeric, p_payment jsonb, p_idempotency_key text, p_offline boolean DEFAULT false, p_declared_sold_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_client_total numeric DEFAULT NULL::numeric, p_review_reasons text[] DEFAULT NULL::text[], p_request_hash text DEFAULT NULL::text, p_reference_total numeric DEFAULT NULL::numeric)
  RETURNS TABLE(sale_id uuid, duplicate boolean, total numeric, offline_review text, review_reasons text[])
