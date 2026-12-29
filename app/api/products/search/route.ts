@@ -42,6 +42,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Falta store_id" }, { status: 400 });
   }
 
+  if (body.offline_catalog === true) {
+    const after = body.after ?? null;
+    if (after !== null && (typeof after !== "string" || !/^[a-f0-9-]{36}$/i.test(after))) {
+      return NextResponse.json({ error: "Cursor inválido" }, { status: 400 });
+    }
+    const { data, error } = await supabaseAdmin.rpc("pos_catalog_page", { p_store: store_id, p_after: after });
+    if (error) return NextResponse.json({ error: "Error descargando catálogo" }, { status: 500 });
+    return NextResponse.json(data ?? []);
+  }
+
   // Fase 4: Inventario paginado en el servidor. Devuelve una página de
   // productos activos con el stock de la sucursal y el total — sin bajar
   // todo el catálogo al navegador.

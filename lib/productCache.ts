@@ -1,11 +1,12 @@
 
 const DB_NAME = "pos_idb_v1";
 const DB_STORE = "product_cache";
-const CACHE_LIMIT = 10000;
+import { normalizeSku } from "./sku";
 
 export type CachedProduct = {
   id: string;
   sku: string | null;
+  plu?: string | null;
   name: string;
   price: number;
   stock: number;
@@ -73,7 +74,7 @@ function persist(storeId: string, products: CachedProduct[]) {
 export async function initProductCache(storeId: string): Promise<void> {
   if (typeof window === "undefined" || mem.has(storeId)) return;
   const rec = await idbGet(storeId);
-  if (rec) mem.set(storeId, rec);
+  if (rec && !mem.has(storeId)) mem.set(storeId, rec);
 }
 
 export function getCachedProducts(storeId: string): CachedProduct[] | null {
@@ -100,18 +101,46 @@ export function searchCachedProducts(storeId: string, term: string): CachedProdu
     .slice(0, 20);
 }
 
-export async function warmCache(storeId: string): Promise<void> {
+export function findCachedBarcode(storeId: string, code: string): CachedProduct | undefined {
+  const rows = getCachedProducts(storeId) ?? [];
+  const exact = rows.find(p => p.active !== false && p.sku?.trim() === code);
+  if (exact) return exact;
+  const equivalent = rows.filter(p => p.active !== false && normalizeSku(p.sku) === normalizeSku(code));
+  return equivalent.length === 1 ? equivalent[0] : undefined;
+}
+
+const warming = new Map<string, Promise<void>>();
+
+export function warmCache(storeId: string): Promise<void> {
+  const existing = warming.get(storeId);
+  if (existing) return existing;
+  const job = downloadCatalog(storeId).finally(() => warming.delete(storeId));
+  warming.set(storeId, job);
+  return job;
+}
+
+async function downloadCatalog(storeId: string): Promise<void> {
   try {
-    const res = await fetch("/api/products/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ store_id: storeId, query: null, limit: CACHE_LIMIT }),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!Array.isArray(data)) return;
-    persist(storeId, data);
-  } catch { }
+    const products: CachedProduct[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const res = await fetch("/api/products/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store_id: storeId, offline_catalog: true, after }),
+      });
+      if (!res.ok) return;
+      const page = await res.json() as CachedProduct[];
+      if (!Array.isArray(page)) return;
+      if (!page.length) break;
+      for (const product of page) {
+        if (typeof product.id !== "string" || (after !== null && product.id <= after)) return;
+        products.push(product);
+        after = product.id;
+      }
+    }
+    persist(storeId, products);
+  } catch { /* conservar el último catálogo completo */ }
 }
 
 export function mergeIntoCachedProducts(storeId: string, newProducts: CachedProduct[]) {

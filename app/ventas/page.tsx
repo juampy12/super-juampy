@@ -11,7 +11,7 @@ import { getPosEmployee, isOfflineSession, clearOfflineSessionFlag, logoutPos, c
 import { ensureSession, saveOfflineCredential, clearPersistedReauth } from "@/lib/offlineAuth";
 import { isMobileViewport, isStandalonePwa } from "@/lib/useIsMobile";
 import { addToQueue, getFailedQueue, retryFailedSale, discardFailedSale, type FailedSale } from "@/lib/offlineQueue";
-import { warmCache, searchCachedProducts, mergeIntoCachedProducts, initProductCache, getCacheSavedAt, getCachedProducts } from "@/lib/productCache";
+import { warmCache, searchCachedProducts, findCachedBarcode, mergeIntoCachedProducts, initProductCache, getCacheSavedAt, getCachedProducts } from "@/lib/productCache";
 import { warmPluMap, findOfflineByPlu } from "@/lib/pluMap";
 import { useOnlineSync } from "@/lib/useOnlineSync";
 import OfflineSyncPanel from "@/components/OfflineSyncPanel";
@@ -1143,7 +1143,18 @@ async function handleSearch(opts?: {
       return;
     }
 
+    function addCachedScan(storeId: string) {
+      if (opts?.source !== "scanner" || !/^\d{6,}$/.test(term)) return false;
+      const product = findCachedBarcode(storeId, term);
+      if (product) addToCartMaybeWeighted(product, { keepSearch: true });
+      else toast.error(`Producto no encontrado en el catálogo offline: ${term}`);
+      setSearch(prev => prev.trim() === term ? "" : prev);
+      setResults([]);
+      return true;
+    }
+
     if (!isOnlineRef.current) {
+      if (addCachedScan(selectedStoreId)) return;
       const cached = searchCachedProducts(selectedStoreId, term);
       if (cached.length > 0) {
         setResults(cached as any);
@@ -1170,6 +1181,7 @@ async function handleSearch(opts?: {
         fetchError = { message: "Sin conexión" };
       }
       if (fetchError) {
+        if (addCachedScan(selectedStoreId)) return;
         const cached = searchCachedProducts(selectedStoreId, term);
         if (cached.length > 0) {
           setResults(cached as any);
