@@ -1093,9 +1093,9 @@ function sortResultsForTerm(list: ProductRow[], termRaw: string) {
     let cents = BigInt(0);
     for (const it of items) {
       try {
-        cents += calcLineCents(it as any);
+        cents += calcLineCents(it);
       } catch {
-        cents += BigInt(Math.round(calcLineTotal(it as any) * 100));
+        cents += BigInt(Math.round(calcLineTotal(it) * 100));
       }
     }
     return centsToNumber(cents);

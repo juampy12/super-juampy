@@ -116,14 +116,20 @@ function paymentError(message: string) {
 }
 
 // Copia fiel (solo números) del pago que mandó la caja, para conservarlo en ventas offline.
-function declaredPayment(raw: any): NonNullable<PaymentInfo["declared"]> {
-  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+function declaredPayment(raw: unknown): NonNullable<PaymentInfo["declared"]> {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown): number | null => {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+    return null;
+  };
   const breakdown: Record<string, number> = {};
-  for (const [k, v] of Object.entries((raw?.breakdown ?? {}) as Record<string, unknown>)) {
+  const rawBreakdown = obj.breakdown && typeof obj.breakdown === "object" ? (obj.breakdown as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(rawBreakdown)) {
     const n = num(v);
     if (n !== null) breakdown[k] = n;
   }
-  return { method: String(raw?.method ?? ""), total_paid: num(raw?.total_paid ?? raw?.totalPaid), change: num(raw?.change), breakdown };
+  return { method: typeof obj.method === "string" ? obj.method : "", total_paid: num(obj.total_paid ?? obj.totalPaid), change: num(obj.change), breakdown };
 }
 
 function paymentOk(payment: PaymentInfo) {
@@ -739,7 +745,7 @@ export async function POST(req: Request) {
       ? {
           ...payment,
           ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-          ...(offlineResync ? { declared: declaredPayment(body.payment) } : {}),
+          ...(offlineResync ? { declared: declaredPayment((body as { payment?: unknown }).payment) } : {}),
           ...(offlineResync && payment.shortfall
             ? {
                 sync_note:
