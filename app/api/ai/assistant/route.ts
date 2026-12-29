@@ -12,14 +12,15 @@ const anthropic = new Anthropic({
 
 // Cache de datos del negocio en Supabase — persiste entre cold starts de Vercel.
 // Requiere la tabla ai_business_cache: key TEXT PK, data JSONB, expires_at TIMESTAMPTZ.
+const BUSINESS_CACHE_VERSION = "fase8:";
 const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutos
 
 // supabase-js no lanza excepción en un error de query — devuelve {data: null,
 // error}. Sin este log, un error (columna inexistente, RPC rota, etc.) queda
 // enmascarado por el fallback `data ?? []` y el asistente responde como si
 // simplemente no hubiera datos, en vez de avisar que la query falló.
-function logIfError(label: string, error: { message?: string } | null | undefined) {
-  if (error) console.error(`getBusinessData: error en ${label}:`, error.message ?? error);
+function requireData(label: string, error: { message?: string } | null | undefined) {
+  if (error) throw new Error(`Información incompleta: no se pudo consultar ${label}`);
 }
 
 async function getBusinessDataCached(cacheKey: string) {
@@ -57,6 +58,21 @@ async function getBusinessDataCached(cacheKey: string) {
     .lt("expires_at", new Date().toISOString());
 
   return data;
+}
+
+async function loadLowStock() {
+  const { data: stores, error } = await supabase.from("stores").select("id").eq("active", true);
+  if (error) return { data: null, error };
+  const results = await Promise.all((stores ?? []).map(async (store) => {
+    const result = await supabase.rpc("pos_stock_minimums", { p_store: store.id, p_query: null })
+      .gt("missing", 0).order("missing", { ascending: false }).order("id").limit(20);
+    return { ...result, data: (result.data ?? []).map((row: Record<string, unknown>) => ({ ...row, store_id: store.id })) };
+  }));
+  return {
+    error: results.find(result => result.error)?.error ?? null,
+    data: results.flatMap(result => result.data).sort((a, b) =>
+      Number((b as Record<string, unknown>).missing) - Number((a as Record<string, unknown>).missing)).slice(0, 20),
+  };
 }
 
 async function getBusinessData() {
@@ -100,7 +116,7 @@ async function getBusinessData() {
       .lte("created_at", monthAgo.toISOString()),
     supabase.rpc("fn_top_products_range_all", { p_from: weekAgoAR, p_to: todayAR, p_limit: 10 }),
     supabase.rpc("fn_top_products_range_all", { p_from: monthAgoAR, p_to: todayAR, p_limit: 10 }),
-    supabase.from("product_min_stock").select("product_id, min_stock, store_id, products!product_min_stock_product_id_fkey(name, sku)").limit(20),
+    loadLowStock(),
     supabase.from("stores").select("id, name").eq("active", true),
     supabase.from("products").select("id, name, price, cost_net, markup_rate, active")
       .eq("active", true).gt("cost_net", 0).gt("price", 0),
@@ -116,19 +132,19 @@ async function getBusinessData() {
       .eq("is_active", true),
   ]);
 
-  logIfError("sales (hoy)", salesToday.error);
-  logIfError("sales (ayer)", salesYesterday.error);
-  logIfError("sales (semana)", salesWeek.error);
-  logIfError("sales (mes)", salesMonth.error);
-  logIfError("sales (mes anterior)", salesPrevMonth.error);
-  logIfError("fn_top_products_range_all (semana)", topWeek.error);
-  logIfError("fn_top_products_range_all (mes)", topMonth.error);
-  logIfError("product_min_stock", lowStock.error);
-  logIfError("stores", stores.error);
-  logIfError("products (margen)", allProducts.error);
-  logIfError("cash_closures", closures.error);
-  logIfError("stock_movements", stockMovements.error);
-  logIfError("product_offers", activeOffers.error);
+  requireData("sales (hoy)", salesToday.error);
+  requireData("sales (ayer)", salesYesterday.error);
+  requireData("sales (semana)", salesWeek.error);
+  requireData("sales (mes)", salesMonth.error);
+  requireData("sales (mes anterior)", salesPrevMonth.error);
+  requireData("fn_top_products_range_all (semana)", topWeek.error);
+  requireData("fn_top_products_range_all (mes)", topMonth.error);
+  requireData("product_min_stock", lowStock.error);
+  requireData("stores", stores.error);
+  requireData("products (margen)", allProducts.error);
+  requireData("cash_closures", closures.error);
+  requireData("stock_movements", stockMovements.error);
+  requireData("product_offers", activeOffers.error);
 
   const storeMap: Record<string, string> = {};
   (stores.data ?? []).forEach((s: any) => { storeMap[s.id] = s.name; });
@@ -147,8 +163,8 @@ async function getBusinessData() {
     supabase.rpc("fn_top_products_range_all", { p_from: sixMonthsAgoAR, p_to: todayAR, p_limit: 50 }),
   ]);
 
-  logIfError("v_sales_daily (historico_mensual)", salesHistoryRes.error);
-  logIfError("fn_top_products_range_all (6 meses, top50)", topSixMonthsRes.error);
+  requireData("v_sales_daily (historico_mensual)", salesHistoryRes.error);
+  requireData("fn_top_products_range_all (6 meses, top50)", topSixMonthsRes.error);
 
   const top50Ids = (topSixMonthsRes.data ?? [])
     .map((p: any) => p.product_id as string)
@@ -162,7 +178,7 @@ async function getBusinessData() {
       .in("product_id", top50Ids)
       .gte("date", sixMonthsAgoAR)
       .order("date", { ascending: true });
-    logIfError("v_sales_products (tendencias_productos)", trendsError);
+    requireData("v_sales_products (tendencias_productos)", trendsError);
     productTrendsData = trendsData ?? [];
   }
 
@@ -298,8 +314,8 @@ async function getBusinessData() {
       nombre: p.name, unidades: Number(p.qty_sold), facturacion: Number(p.total_amount),
     })),
     stock_bajo: (lowStock.data ?? []).map((p: any) => ({
-      producto: (p.products as any)?.name ?? p.product_id,
-      stock_actual: (p.product_stocks as any)?.stock ?? 0,
+      producto: p.name,
+      stock_actual: p.stock,
       stock_minimo: p.min_stock,
       sucursal: storeMap[p.store_id] ?? p.store_id,
     })),
@@ -356,7 +372,7 @@ export async function POST(req: Request) {
     const storeId = supervisorRole
       ? (String(body.store_id ?? "").trim() || "all")
       : (session.store_id ?? "all");
-    const data = supervisorRole ? await getBusinessDataCached(storeId) : null;
+    const data = supervisorRole ? await getBusinessDataCached(BUSINESS_CACHE_VERSION + storeId) : null;
 
     // Supervisor: instrucciones primero y datos al final, con breakpoint de caché
     // en el bloque de datos. Así, desde la segunda pregunta de la charla, todo el

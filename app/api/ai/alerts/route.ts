@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, unauthorized, isSupervisor, forbidden } from "@/lib/session";
-import { fetchAllPages } from "@/lib/fetchAllPages";
+import { fetchAllPages } from "@/lib/fetchAllRows";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
     if (recentSold.error) throw recentSold.error;
     if (stockDeficits.error) throw stockDeficits.error;
 
-    const recentlySoldIds = new Set((recentSold.data ?? []).map(p => p.product_id));
+    const recentlySoldIds = new Set((recentSold.data ?? []).map((p: { product_id: string }) => p.product_id));
     const byStore: Record<string, { storeName: string; items: { name: string; stock: number }[] }> = {};
     for (const row of lowStock) {
       if (!recentlySoldIds.has(row.product_id)) continue;

@@ -22,11 +22,11 @@ export function useProactiveAlert() {
 
     fetched.current = true;
     fetch("/api/ai/alerts")
-      .then((r) => r.json())
+      .then(async (r) => ({ ...await r.json(), complete: r.ok }))
       .then((data) => {
         if (data.message) {
           setMessage(data.message);
-          localStorage.setItem(STORAGE_KEY, today);
+          if (data.complete) localStorage.setItem(STORAGE_KEY, today);
         }
       })
       .catch(() => {});
