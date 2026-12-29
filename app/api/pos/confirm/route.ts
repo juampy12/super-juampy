@@ -178,6 +178,9 @@ function validateAndNormalizePayment(
         : rawBreakdown.cuenta_corriente || total_paid;
 
     const normalizedAmount = roundMoney(amount);
+    if (p.total_paid != null && roundMoney(total_paid) !== normalizedAmount) {
+      return paymentError("El importe declarado y el desglose del medio de pago no coinciden");
+    }
     const diff = roundMoney(total - normalizedAmount); // >0 falta, <0 sobra
 
     if (diff !== 0) {
@@ -724,7 +727,7 @@ export async function POST(req: Request) {
     if (offlineResync && payment?.shortfall && !reviewReasons.includes("pago_incompleto")) {
       reviewReasons.push("pago_incompleto");
     }
-    const clientTotal = Number(body.total);
+    const clientTotal = Number(body.total ?? NaN);
 
     // Fase 4: venta, ítems, pago, movimientos de stock, hora offline y marca
     // de conciliación en UNA transacción (pos_confirm_sale). La misma clave de
