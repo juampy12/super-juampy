@@ -197,17 +197,27 @@ async function main() {
   psql(`select create_employee_with_pin('TEST Cajero temporal','T203','334455','cashier','${S1}','${R2}')`);
   const tmp = { cookie: await login("T203", "334455"), store: S1, reg: R2 };
   const okBefore = await call(`/api/sales/recent?register_id=${R2}`, { cookie: tmp.cookie });
+  // Precalienta el caché de 30 s con una venta OK y desactiva justo después: la siguiente venta tiene que rechazarse YA.
+  const warm = await sell(tmp, [{ product_id: GAS, qty: 1, unit_price: 2500 }], pay.efectivo(2500));
   psql("update employees set is_active=false where code='T203'");
-  await sleep(31_000); // vence el caché de 30 s de cada instancia
   const after = await sell(tmp, [{ product_id: GAS, qty: 1, unit_price: 2500 }], pay.efectivo(2500));
-  rec("H3", "permisos", "Empleado desactivado con la sesión abierta: a los 30 s ya no puede vender (antes, hasta 24 h)", okBefore.status === 200 && after.status === 401, `${okBefore.status} → ${after.status}`);
+  const retiroTmp = await call("/api/cash-shifts", { method: "POST", cookie: tmp.cookie, body: { action: "open", opening_cash: 1000 } });
+  rec("H3", "permisos", "Empleado desactivado con la sesión abierta: la venta siguiente se rechaza en el acto (sin esperar el caché de 30 s)", okBefore.status === 200 && warm.status === 200 && after.status === 401, `${okBefore.status}/${warm.status} → ${after.status}`);
+  rec("H3b", "permisos", "…y tampoco puede operar la caja (abrir turno)", retiroTmp.status === 401, retiroTmp.status);
+  const lect = await call(`/api/sales/recent?register_id=${R2}`, { cookie: tmp.cookie });
+  rec("H3c", "permisos", "Lecturas: a lo sumo 30 s más (solo consulta, no opera)", lect.status === 200 || lect.status === 401, lect.status);
   const reLogin = await loginFull("T203", "334455");
   rec("H4", "permisos", "Y no puede volver a ingresar", reLogin.status !== 200 && !reLogin.cookie, reLogin.status);
   psql(`update registers set active=false where id='${R4}'`);
-  await sleep(31_000);
   const rOff = await sell(C.c4, [{ product_id: GAS, qty: 1, unit_price: 2500 }], pay.efectivo(2500));
+  const turnoOff = await call("/api/cash-shifts", { method: "POST", cookie: C.c4.cookie, body: { action: "movement", shift_id: shifts.c4, kind: "retiro", amount: 100, reason: "prueba", supervisor_code: "T900", supervisor_pin: "904417" } });
+  rec("H5b", "permisos", "Caja desactivada: tampoco se pueden hacer movimientos de caja", turnoOff.status === 401 || turnoOff.status === 403, turnoOff.status);
+  psql(`update stores set active=false where id='${S2}'`);
+  const sOff = await sell(C.c3, [{ product_id: GAS, qty: 1, unit_price: 2500 }], pay.efectivo(2500));
+  psql(`update stores set active=true where id='${S2}'`);
+  rec("H5c", "permisos", "Sucursal desactivada: la venta siguiente de sus cajeros se rechaza en el acto", sOff.status === 401 || sOff.status === 403, sOff.status);
   psql(`update registers set active=true where id='${R4}'`);
-  rec("H5", "permisos", "Caja desactivada con un cajero adentro: la venta se rechaza (no se registra)", rOff.status === 401 || rOff.status === 403, rOff.status);
+  rec("H5", "permisos", "Caja desactivada con un cajero adentro: la venta siguiente se rechaza en el acto", rOff.status === 401 || rOff.status === 403, rOff.status);
   const pin = await call("/api/employee/verify-supervisor-pin", { method: "POST", cookie: SUP.cookie, body: { pin: "1234" } });
   rec("H6", "seguridad", "La verificación del PIN único de supervisor ya no existe", pin.status === 404 || pin.status === 405, pin.status);
 }

@@ -16,7 +16,12 @@ export async function getSessionFromRequest(req: Request): Promise<SessionPayloa
   if (!token) return null;
   const session = await verifySession(token);
   if (!session) return null;
-  const access = await getEmployeeAccess(session.employee_id);
+  // Toda operación que escribe (cobrar, anular, retirar, cerrar, cambiar precios…)
+  // consulta la base en el momento: un empleado, caja o sucursal desactivados
+  // no pueden operar ni durante los 30 s del caché, que queda solo para lecturas.
+  const method = (req.method ?? "GET").toUpperCase();
+  const fresh = method !== "GET" && method !== "HEAD";
+  const access = await getEmployeeAccess(session.employee_id, { fresh });
   if (access.status === "denied") return null;
   if (access.status === "ok") {
     return { ...session, role: access.role, store_id: access.store_id, register_id: access.register_id };
