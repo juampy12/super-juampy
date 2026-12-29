@@ -71,7 +71,7 @@ function sale(items: unknown[], payment: unknown, extra: Record<string, unknown>
   return new Request("http://local/api/pos/confirm", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ store_id: "s1", register_id: "r1", items, payment, ...extra }),
+    body: JSON.stringify({ store_id: "s1", register_id: "r1", items, payment, idempotency_key: "8f9a2c1e-3b4d-4e5f-9a6b-7c8d9e0f1a2b", ...extra }),
   });
 }
 

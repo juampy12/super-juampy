@@ -24,6 +24,8 @@ INSERT INTO products(id,sku,name,price,cost_net,vat_rate,markup_rate,is_weighted
  ('00000000-0000-4000-8000-000000000108','7790000000059','TEST Yerba 1kg (2x1)',4000,2500,0,0.4,false,NULL,NULL,true);
 INSERT INTO product_stocks(product_id,store_id,stock)
  SELECT p.id, s.id, 50 FROM products p CROSS JOIN stores s WHERE s.active;
+INSERT INTO stock_movements(product_id,store_id,qty,delta,reason)
+ SELECT product_id,store_id,stock,stock,'initial_load_100' FROM product_stocks;
 INSERT INTO product_offers(product_id,store_id,type,value,qty_buy,qty_pay,starts_at,ends_at,is_active) VALUES
  ('00000000-0000-4000-8000-000000000108',NULL,'nxm',0,2,1,now()-interval '1 day',now()+interval '30 days',true);
 -- Catálogo SEPA de prueba (EAN ficticios; incluye el caso Yogurísimo 162 g)

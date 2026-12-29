@@ -142,7 +142,7 @@ describe("Fase 4.1 — importes de ventas offline", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ store_id: "s1", register_id: "r1", offline_resync: true, offline_sold_at: soldAt(), items: [{ product_id: PIDS.ok, qty: 1, unit_price: 2500 }], payment: { method: "efectivo", total_paid: 2500, breakdown: { cash: 2500 } } }),
     });
-    expect((await POST(req)).status).toBe(400);
+    expect((await POST(req)).status).toBe(422);
     expect(state.rpcCalls).toHaveLength(0);
   });
 
