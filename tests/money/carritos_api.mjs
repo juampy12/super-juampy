@@ -83,7 +83,7 @@ for (let i = 0; i < 54; i++) {
   if (kind === "nxm32") { ins("nxm", 0, 3, 2); offer = { type: "nxm", qb: 3, qp: 2 }; }
   if (kind === "nxm21") { ins("nxm", 0, 2, 1); offer = { type: "nxm", qb: 2, qp: 1 }; }
   if (kind === "percent") { const v = pick(["7", "15", "33", "12.5", "20"]); ins("percent", v, "null", "null"); offer = { type: "percent", v }; }
-  if (kind === "second") { const v = pick(["50", "70", "25", "10", "33", "12.5"]); ins("second_unit_pct", v, 2, "null"); // como /api/offers: qty_buy = 2 offer = { type: "second", v }; }
+  if (kind === "second") { const v = pick(["50", "70", "25", "10", "33", "12.5"]); ins("second_unit_pct", v, 2, "null"); /* como /api/offers: qty_buy = 2 */ offer = { type: "second", v }; }
   if (kind === "fixed") { const v = (Math.floor(cents * 0.77) / 100).toFixed(2); ins("fixed_price", v, "null", "null"); offer = { type: "fixed", v }; }
   if (kind === "free") { ins("percent", 100, "null", "null"); offer = { type: "percent", v: "100" }; }
   prods.push({ id, price, offer, kind, weighted: false });

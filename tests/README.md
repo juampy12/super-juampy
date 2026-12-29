@@ -31,3 +31,16 @@ ROLLBACK, así que no queda nada (solo avanzan contadores de secuencias). Si dic
 
 Toda migración nueva se prueba primero sobre una plantilla recién sacada del respaldo
 vigente de producción, no sobre un esquema armado a mano.
+
+## Fase 8.1 — importes exactos, publicación y PWA
+
+| Archivo | Qué prueba |
+|---|---|
+| `db/importes_exactos.sql` | 8 casos en base: 7 y 11 galletitas con la 2da al 50% al centavo exacto; un total con un centavo de diferencia se rechaza; 3x2 = $200,00; un UPDATE sin cambios no reescribe el importe; bonificación completa; diferencia offline de un centavo queda para revisión; total = suma de líneas. `BEGIN … ROLLBACK`. |
+| `money/barrido_catalogo.mjs` | Todos los precios reales × 2da unidad (13 %), nxm (4), porcentaje (13) y cantidades, contra PostgreSQL. `--antes` muestra la fórmula de coma flotante de la fase 8. |
+| `money/carritos_api.mjs` | Carritos reproducibles (`N`, `SEED`) por la API real en 4 cajas: promociones, pesables, etiquetas de balanza, efectivo/vuelto/débito/MP/mixto y anulaciones. Cruza cada venta con líneas, pago, stock, cierres de caja y reportes. |
+| `e2e/pwa_actualizacion.cjs` | Actualización real de la PWA entre dos builds (publicada → 8.1) con ventas offline pendientes de la versión vieja. |
+| `e2e/aceptacion_publicacion.mjs` | Aceptación después de cada etapa (`ESPERA=vieja|transicion|nueva`). |
+| `e2e/ensayo_publicacion.sh` | Ensayo completo de publicación y reversión con las dos versiones. |
+| `../sql/2026-12-29_fase8_huella_semantica.sql` | Huella de la base que ignora finales de línea CRLF (para verificar reversiones). |
+| `../sql/2026-12-29_fase81_chequeo_previo.sql` / `_posterior.sql` | Chequeos solo lectura antes de migrar y antes de reabrir las cajas. |
