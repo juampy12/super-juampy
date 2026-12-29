@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   forbidCashierRegisterMismatch,
@@ -126,7 +127,7 @@ export async function GET(req: Request) {
     let q = supabaseAdmin
       .from("cash_closures")
       .select("*")
-      .order("date", { ascending: false });
+      .order("date", { ascending: false }).order("id");
 
     if (date) q = q.eq("date", date);
     if (store_id) q = q.eq("store_id", store_id);
@@ -148,13 +149,8 @@ export async function GET(req: Request) {
     }
 
     // Listado
-    const { data, error } = await q;
-    if (error) {
-      console.error("Error leyendo cash-closures:", error);
-      return NextResponse.json({ error: "Error al procesar la operación" }, { status: 500 });
-    }
-
-    return NextResponse.json({ data: data ?? [] }, { status: 200 });
+    const data = await fetchAllPages(() => q);
+    return NextResponse.json({ data }, { status: 200 });
   } catch (e) {
     console.error("Error en GET /api/cash-closures:", e);
     return NextResponse.json({ error: "Error inesperado en el servidor" }, { status: 500 });
