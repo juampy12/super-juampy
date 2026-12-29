@@ -43,6 +43,7 @@ type TicketRow = {
 };
 
 type SaleItem = {
+  subtotal?: number | null;
   product_id: string;
   name: string;
   quantity: number;
@@ -888,7 +889,7 @@ export default function CashClosurePage() {
                                       </td>
                                       <td className="py-0.5 pr-6 text-right">{item.quantity}</td>
                                       <td className="py-0.5 pr-6 text-right">{formatMoney(item.unit_price)}</td>
-                                      <td className="py-0.5 text-right">{formatMoney(item.quantity * item.unit_price)}</td>
+                                      <td className="py-0.5 text-right">{formatMoney(item.subtotal ?? item.quantity * item.unit_price)}</td>
                                     </tr>
                                   ))}
                                 </tbody>

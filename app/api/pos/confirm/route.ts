@@ -179,7 +179,7 @@ function validateAndNormalizePayment(
     const normalizedAmount = roundMoney(amount);
     const diff = roundMoney(total - normalizedAmount); // >0 falta, <0 sobra
 
-    if (Math.abs(diff) > 0.01) {
+    if (diff !== 0) {
       if (diff > 0) {
         // Falta plata: solo se tolera en resync offline, y hasta el tope.
         if (!allowShortfall || diff > shortfallCap + 0.005) {
@@ -240,10 +240,10 @@ function validateAndNormalizePayment(
   }
 
   const overpay = shortfallMixto ? 0 : roundMoney(breakdownTotal - total);
-  if (overpay > 0.01 && rawBreakdown.cash <= 0) {
+  if (overpay > 0 && rawBreakdown.cash <= 0) {
     return paymentError("Solo puede haber vuelto cuando una parte del pago es efectivo");
   }
-  if (overpay - rawBreakdown.cash > 0.01) {
+  if (overpay > rawBreakdown.cash) {
     return paymentError("El vuelto no puede superar el efectivo recibido");
   }
 
@@ -487,7 +487,7 @@ export async function POST(req: Request) {
       const o = offerMap.get(pid);
       if (!o) return basePrice;
       if (o.type === "fixed_price") return toNum(o.value);
-      if (o.type === "percent") return Math.max(0, basePrice * (1 - o.value / 100));
+      if (o.type === "percent") return roundMoney(Math.max(0, basePrice * (1 - o.value / 100)));
       return basePrice;
     };
 
@@ -617,20 +617,20 @@ export async function POST(req: Request) {
       if (!clientBase.has(it.product_id)) clientBase.set(it.product_id, it.client_base_price);
     }
 
-    const blended = (listPrice: number, quantity: number, offer: OfferInfo | undefined) => {
+    const lineTotal = (listPrice: number, quantity: number, offer: OfferInfo | undefined) => {
       // Misma fórmula que pos_confirm_sale: unidades facturadas → blended
       // redondeado a 2 decimales (solo para validar el pago y la referencia).
       if (offer && offer.type === "nxm" && offer.qty_buy && offer.qty_pay) {
         const fullGroups = Math.floor(quantity / offer.qty_buy);
         const remainder = quantity - fullGroups * offer.qty_buy;
-        return roundMoney(((fullGroups * offer.qty_pay + remainder) * listPrice) / quantity);
+        return roundMoney((fullGroups * offer.qty_pay + remainder) * listPrice);
       }
       if (offer && offer.type === "second_unit_pct" && offer.value > 0) {
         const fullGroups = Math.floor(quantity / 2);
         const remainder = quantity - fullGroups * 2;
-        return roundMoney(((fullGroups * (2 - offer.value / 100) + remainder) * listPrice) / quantity);
+        return roundMoney((fullGroups * (2 - offer.value / 100) + remainder) * listPrice);
       }
-      return listPrice;
+      return roundMoney(quantity * listPrice);
     };
 
     for (const [product_id, quantity] of groupedQty) {
@@ -660,15 +660,15 @@ export async function POST(req: Request) {
         unit_price: chargedPrice,
         ...(offlineResync ? { reference_unit_price: referencePrice } : {}),
       });
-      expectedTotal += roundMoney(quantity * blended(chargedPrice, quantity, offer));
-      referenceTotal += roundMoney(quantity * blended(referencePrice, quantity, offer));
+      expectedTotal += lineTotal(chargedPrice, quantity, offer);
+      referenceTotal += lineTotal(referencePrice, quantity, offer);
     }
 
     // Total esperado, solo para validar el pago — la RPC calcula y graba el
     // suyo propio a partir de sus propias líneas (fuente de verdad única).
     const total = roundMoney(expectedTotal);
 
-    if (total <= 0) {
+    if (total < 0) {
       return NextResponse.json(
         { error: "No se puede confirmar una venta sin importe. Revisá que todos los productos tengan precio." },
         { status: 400 }
@@ -730,6 +730,9 @@ export async function POST(req: Request) {
       console.error("Error en pos_confirm_sale:", error);
       const kind = classifyDbError(error);
 
+      if (String(error.message ?? "").startsWith("precio_cambio:")) {
+        return NextResponse.json({ error: "El importe cambió durante el cobro. Revisá el carrito." }, { status: 409 });
+      }
       if (String(error.message ?? "").startsWith("clave_reutilizada")) {
         return NextResponse.json({ error: KEY_REUSED_MSG, key_reused: true }, { status: 409 });
       }

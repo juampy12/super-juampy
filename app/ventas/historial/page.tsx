@@ -39,6 +39,7 @@ type SaleItem = {
   name: string;
   quantity: number;
   unit_price: number;
+  subtotal?: number | null;
   qty_buy?: number | null;
   qty_pay?: number | null;
   promo_pct?: number | null;
@@ -563,7 +564,7 @@ export default function SalesHistorialPage() {
                                 <div className="mt-1 flex justify-between gap-2 text-[#5B6470]">
                                   <span>Cant. {item.quantity}</span>
                                   <span>{formatMoney(item.unit_price)} c/u</span>
-                                  <span className="font-semibold text-[#1F2328]">{formatMoney(item.quantity * item.unit_price)}</span>
+                                  <span className="font-semibold text-[#1F2328]">{formatMoney(item.subtotal ?? item.quantity * item.unit_price)}</span>
                                 </div>
                               </div>
                             ))}
@@ -701,7 +702,7 @@ export default function SalesHistorialPage() {
                                       </td>
                                       <td className="py-0.5 pr-4 text-right">{item.quantity}</td>
                                       <td className="py-0.5 pr-4 text-right">{formatMoney(item.unit_price)}</td>
-                                      <td className="py-0.5 text-right">{formatMoney(item.quantity * item.unit_price)}</td>
+                                      <td className="py-0.5 text-right">{formatMoney(item.subtotal ?? item.quantity * item.unit_price)}</td>
                                     </tr>
                                   ))}
                                 </tbody>

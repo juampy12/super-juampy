@@ -76,7 +76,7 @@ function promoUnitPrice(
     const fullGroups = Math.floor(qty / promo.qty_buy);
     const remainder = qty - fullGroups * promo.qty_buy;
     const billedUnits = fullGroups * promo.qty_pay + remainder;
-    return round2((billedUnits * basePrice) / qty);
+    return (billedUnits * basePrice) / qty;
   }
 
   if (promo.qty_buy === 2 && promo.promo_pct) {
@@ -84,7 +84,7 @@ function promoUnitPrice(
     const fullGroups = Math.floor(qty / 2);
     const remainder = qty - fullGroups * 2;
     const billedUnits = fullGroups * (2 - promo.promo_pct / 100) + remainder;
-    return round2((billedUnits * basePrice) / qty);
+    return (billedUnits * basePrice) / qty;
   }
 
   return basePrice;
@@ -194,6 +194,7 @@ function parseBalanzaBarcode(code: string): { plu: string; price: number } | nul
 // ── Tipos y utilidades para ventas recientes / anulación desde POS ──────────
 
 type SaleItem = {
+  subtotal?: number | null;
   product_id: string;
   name: string;
   quantity: number;
@@ -1046,8 +1047,7 @@ function sortResultsForTerm(list: ProductRow[], termRaw: string) {
     unit_price: number;
     is_weighted?: boolean;
   }) {
-    if (it.is_weighted) return (it.unit_price * it.qty) / 1000;
-    return it.qty * it.unit_price;
+    return round2(it.unit_price * (it.is_weighted ? it.qty / 1000 : it.qty));
   }
 
   function calcBaseLineTotal(it: {
@@ -1862,7 +1862,7 @@ void handleSearch({ term: code, autoAddFirst: true, source: "scanner" });
                                       </span>
                                       <span className="tabular-nums text-neutral-400 text-right">{item.quantity} u.</span>
                                       <span className="tabular-nums text-neutral-500 text-right">{formatARS(item.unit_price)}</span>
-                                      <span className="tabular-nums font-medium text-right">{formatARS(item.quantity * item.unit_price)}</span>
+                                      <span className="tabular-nums font-medium text-right">{formatARS(item.subtotal ?? item.quantity * item.unit_price)}</span>
                                     </div>
                                   ))}
                                 </div>
@@ -2253,7 +2253,7 @@ onKeyDown={(e) => {
                             )}
                             {(it as any).is_weighted && !(it as any).is_balanza && <span className="sj-tag sj-tag-info">Pesable</span>}
                             {(it as any).is_balanza && <span className="sj-tag sj-tag-info">Balanza</span>}
-                            {it.unit_price === 0 && !(it as any).is_balanza && <span className="sj-tag sj-tag-error">Sin precio</span>}
+                            {isUnpricedLine(it) && <span className="sj-tag sj-tag-error">Sin precio</span>}
                           </div>
                           <div className="sj-pos-code num">{it.sku ?? ""}</div>
                         </td>
