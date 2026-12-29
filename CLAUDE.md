@@ -59,6 +59,12 @@ Si algo de precios/etiquetas falla con "function ... does not exist" o "is not u
 7. **El circuito offline no se toca a la ligera.** Tres niveles en cascada: memoria → respaldo cifrado (`localStorage`+`sessionStorage`, TTL 24h) → modal de PIN. Cualquier fetch autenticado que dispare al reconectar debe pasar por `ensureSession()` primero (no solo reaccionar a un 401).
 8. **Auth check en cada handler**, nunca depender solo del middleware (`isSupervisor` + `getSessionFromRequest` en cada route.ts que escribe).
 
+## Fase 8.1 — importes exactos (rama `fase-8-1-estabilizacion-final`, sin publicar)
+- **Todo importe se calcula con `lib/moneyExact.ts`** (centavos enteros, redondeo mitad hacia arriba = `round(numeric,2)`): carrito del POS, `/api/pos/confirm` y validación de pagos. Nunca `Math.round(x*100)/100` ni comparaciones con tolerancia para dinero.
+- `pos_confirm_sale` (8a) rechaza la venta si el total de la API difiere del suyo: cualquier cálculo nuevo de importes tiene que dar el mismo centavo que la base (probar con `tests/money/barrido_catalogo.mjs` y `carritos_api.mjs`).
+- **Orden de publicación obligatorio:** ventana sin ventas → colas offline vacías → respaldo → chequeo previo → 8c, 8d, 8e → código → 8a → chequeo posterior. **Reversión:** 8a → código → 8e, 8d, 8c. El código viejo NO funciona con 8a (promociones rechazadas); Instant Rollback de Vercel solo sirve después de revertir 8a.
+- Verificar reversiones con `sql/2026-12-29_fase8_huella_semantica.sql` (las funciones de producción tienen finales CRLF).
+
 ## Sensible — tocar con cuidado
 - **`confirm_sale_with_stock`** (RPC) y `app/api/pos/confirm/route.ts` — descuenta stock y registra venta atómicamente; múltiples fixes históricos de doble descuento.
 - **`bulk_update_product_prices_v3`** — se usa en caliente desde el importador (`bulk-price-import`, `bulk-create`) y desde `/products` (`bulk-update`), con múltiples call-sites simultáneos en producción. Cualquier cambio de firma debe ser **aditivo** (parámetro nuevo con default/NULL-safe vía `COALESCE`), nunca romper la firma existente.
