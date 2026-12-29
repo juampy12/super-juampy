@@ -6,7 +6,7 @@ import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/
 import { shortStoreName } from "@/lib/storeNames";
 
 function ymd(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(d);
 }
 
 // Misma lógica que /api/reports/summary: la vista puede exponer la fecha

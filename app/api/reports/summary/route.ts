@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
+import { fetchAllPages } from "@/lib/fetchAllRows";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 
@@ -77,21 +78,13 @@ export async function GET(req: NextRequest) {
     if (from && !to) to = from;
     if (to && !from) from = to;
 
-    let query = supabaseAdmin.from("v_sales_daily").select("*");
-
-    if (storeId) {
-      query = query.eq("store_id", storeId);
-    }
-    // La columna de fecha en v_sales_daily es "date"
-    if (from) query = query.gte("date", from);
-    if (to) query = query.lte("date", to);
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error("Supabase error /api/reports/summary:", error);
-      throw error;
-    }
+    const data = await fetchAllPages<Record<string, unknown>>(() => {
+      let page = supabaseAdmin.from("v_sales_daily").select("*").order("date").order("store_id");
+      if (storeId) page = page.eq("store_id", storeId);
+      if (from) page = page.gte("date", from);
+      if (to) page = page.lte("date", to);
+      return page;
+    });
 
     let rows = (data ?? []).map((row: any) => ({
       ...row,
