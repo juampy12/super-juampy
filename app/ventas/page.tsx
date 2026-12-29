@@ -19,6 +19,7 @@ import CashShiftBanner from "@/app/_components/CashShiftBanner";
 import { getHolds, saveHold, removeHold, toHoldItem, fromHoldItem, type Hold } from "@/app/ventas/lib/hold";
 import { collectRemovedLines, restoreRemovedLines, type RemovedLine } from "@/app/ventas/lib/cartUndo";
 import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
+import { centsToNumber, lineSubtotalCents, toCents } from "@/lib/moneyExact";
 
 type Store = { id: string; name: string };
 
@@ -1042,12 +1043,37 @@ function sortResultsForTerm(list: ProductRow[], termRaw: string) {
   });
 }
 
-  function calcLineTotal(it: {
+  // Fase 8.1: importes exactos en centavos (lib/moneyExact.ts), con el mismo
+  // cálculo y redondeo que la API y pos_confirm_sale. El total que ve el cajero
+  // es exactamente el que se cobra y se registra.
+  function calcLineCents(it: {
     qty: number;
     unit_price: number;
+    base_unit_price?: number;
     is_weighted?: boolean;
-  }) {
-    return round2(it.unit_price * (it.is_weighted ? it.qty / 1000 : it.qty));
+    qty_buy?: number;
+    qty_pay?: number;
+    promo_pct?: number;
+  }): bigint {
+    const units = it.is_weighted ? it.qty / 1000 : it.qty;
+    if (it.qty_buy && it.qty_pay) {
+      return lineSubtotalCents(toCents(it.base_unit_price ?? it.unit_price), units, { type: "nxm", qtyBuy: it.qty_buy, qtyPay: it.qty_pay });
+    }
+    if (it.qty_buy === 2 && it.promo_pct) {
+      return lineSubtotalCents(toCents(it.base_unit_price ?? it.unit_price), units, { type: "second_unit_pct", pct: it.promo_pct });
+    }
+    return lineSubtotalCents(toCents(it.unit_price), units);
+  }
+
+  function calcLineTotal(it: Parameters<typeof calcLineCents>[0]): number {
+    try {
+      return centsToNumber(calcLineCents(it));
+    } catch (e) {
+      // Un dato fuera de escala (no debería pasar: los precios vienen de la base).
+      // El servidor igual valida y rechaza con un mensaje claro si no coincide.
+      console.error("Importe de línea no exacto:", e);
+      return round2(it.unit_price * (it.is_weighted ? it.qty / 1000 : it.qty));
+    }
   }
 
   function calcBaseLineTotal(it: {
@@ -1056,14 +1082,24 @@ function sortResultsForTerm(list: ProductRow[], termRaw: string) {
     is_weighted?: boolean;
   }) {
     const base = Number(it.base_unit_price ?? 0);
-    if (it.is_weighted) return (base * it.qty) / 1000;
-    return it.qty * base;
+    try {
+      return centsToNumber(lineSubtotalCents(toCents(base), it.is_weighted ? it.qty / 1000 : it.qty));
+    } catch {
+      return round2(it.is_weighted ? (base * it.qty) / 1000 : it.qty * base);
+    }
   }
 
-  const total = useMemo(
-    () => items.reduce((sum, it) => sum + calcLineTotal(it as any), 0),
-    [items]
-  );
+  const total = useMemo(() => {
+    let cents = BigInt(0);
+    for (const it of items) {
+      try {
+        cents += calcLineCents(it as any);
+      } catch {
+        cents += BigInt(Math.round(calcLineTotal(it as any) * 100));
+      }
+    }
+    return centsToNumber(cents);
+  }, [items]);
 
   const cashGivenNum = Number(String(cashGivenStr ?? "").replace(",", ".")) || 0;
 

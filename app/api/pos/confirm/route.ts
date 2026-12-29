@@ -10,6 +10,7 @@ import {
 } from "@/lib/session";
 import { classifyDbError } from "@/lib/posConfirmErrors";
 import { isUnpricedLine, unpricedMessage } from "@/lib/unpricedItems";
+import { centsToNumber, lineSubtotalCents, MoneyInputError, percentUnitCents, toCents, toQtyMilli, type ExactOffer } from "@/lib/moneyExact";
 import { saleRequestHash } from "@/lib/saleHash";
 import { acceptableListPrices, isPriceVerified, OFFLINE_PRICE_WINDOW_MS, type PriceLogRow } from "@/lib/offlinePricing";
 
@@ -64,6 +65,10 @@ type PaymentInfo = {
   // precio entre la venta y la sincronización). Ausente en ventas normales.
   shortfall?: number;
   sync_note?: string;
+  // Fase 8.1: en ventas offline, el pago tal como lo declaró la caja (lo que
+  // efectivamente se cobró y se dio de vuelto). Nunca se reescribe: si difiere
+  // del recalculado, la venta queda para revisión autorizada.
+  declared?: { method: string; total_paid: number | null; change: number | null; breakdown: Record<string, number> };
 };
 
 // Tope de faltante tolerado al re-sincronizar una venta offline: si el precio
@@ -110,9 +115,26 @@ function paymentError(message: string) {
   return { ok: false as const, message };
 }
 
+// Copia fiel (solo números) del pago que mandó la caja, para conservarlo en ventas offline.
+function declaredPayment(raw: any): NonNullable<PaymentInfo["declared"]> {
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+  const breakdown: Record<string, number> = {};
+  for (const [k, v] of Object.entries((raw?.breakdown ?? {}) as Record<string, unknown>)) {
+    const n = num(v);
+    if (n !== null) breakdown[k] = n;
+  }
+  return { method: String(raw?.method ?? ""), total_paid: num(raw?.total_paid ?? raw?.totalPaid), change: num(raw?.change), breakdown };
+}
+
 function paymentOk(payment: PaymentInfo) {
   return { ok: true as const, payment };
 }
+
+// Fase 8.1: toda la validación del pago se hace en CENTAVOS ENTEROS. Las
+// reglas son las mismas de antes; solo cambia que no hay coma flotante ni
+// umbrales del tipo "> 0.009": un centavo de diferencia es un centavo.
+const payCents = (x: number): bigint => BigInt(Math.round(roundMoney(x) * 100));
+const fromCents = (c: bigint): number => Number(c) / 100;
 
 function validateAndNormalizePayment(
   p: any,
@@ -126,25 +148,30 @@ function validateAndNormalizePayment(
     return paymentError("Método de pago inválido");
   }
 
-  const total = roundMoney(totalRaw);
-  const total_paid = toNum(p.total_paid ?? p.totalPaid ?? 0, 0);
+  const totalC = payCents(totalRaw);
+  const totalPaidRaw = toNum(p.total_paid ?? p.totalPaid ?? 0, 0);
   const allowShortfall = Boolean(opts?.allowShortfall);
   // Fase 4: en una venta offline ya cobrada el faltante no se rechaza (la
   // venta queda marcada para conciliar); en vivo el tope sigue igual.
-  const shortfallCap = opts?.unlimitedShortfall ? Number.POSITIVE_INFINITY : roundMoney(total * OFFLINE_SHORTFALL_CAP_PCT);
+  // Tope = 10 % del total, redondeado al centavo (mitad hacia arriba).
+  const capC: bigint | null = opts?.unlimitedShortfall
+    ? null
+    : (totalC * BigInt(Math.round(OFFLINE_SHORTFALL_CAP_PCT * 100)) * BigInt(2) + BigInt(100)) / BigInt(200);
+  const overCap = (missingC: bigint) => capC !== null && missingC > capC;
 
   // Aceptamos breakdown viejo con "account" y lo pasamos a "cuenta_corriente"
   const raw = (p.breakdown ?? {}) as any;
 
-  const rawBreakdown: Required<PaymentBreakdown> = {
-    cash: roundMoney(toNum(raw.cash ?? 0, 0)),
-    debit: roundMoney(toNum(raw.debit ?? 0, 0)),
-    credit: roundMoney(toNum(raw.credit ?? 0, 0)),
-    mp: roundMoney(toNum(raw.mp ?? 0, 0)),
-    cuenta_corriente: roundMoney(toNum(raw.cuenta_corriente ?? raw.account ?? 0, 0)),
+  const rb = {
+    cash: payCents(toNum(raw.cash ?? 0, 0)),
+    debit: payCents(toNum(raw.debit ?? 0, 0)),
+    credit: payCents(toNum(raw.credit ?? 0, 0)),
+    mp: payCents(toNum(raw.mp ?? 0, 0)),
+    cuenta_corriente: payCents(toNum(raw.cuenta_corriente ?? raw.account ?? 0, 0)),
   };
+  const totalPaidC = payCents(totalPaidRaw);
 
-  if (Object.values(rawBreakdown).some((v) => v < 0) || total_paid < 0) {
+  if (Object.values(rb).some((v) => v < BigInt(0)) || totalPaidC < BigInt(0)) {
     return paymentError("Los montos de pago no pueden ser negativos");
   }
 
@@ -154,117 +181,103 @@ function validateAndNormalizePayment(
     const clean: PaymentBreakdown = {};
 
     if (method === "efectivo") {
-      const cash = roundMoney(rawBreakdown.cash || total_paid);
-      const missing = roundMoney(total - cash);
-      if (missing > 0.009) {
-        if (!allowShortfall || missing > shortfallCap + 0.005) {
+      const cashC = rb.cash > BigInt(0) ? rb.cash : totalPaidC;
+      const missingC = totalC - cashC;
+      if (missingC > BigInt(0)) {
+        if (!allowShortfall || overCap(missingC)) {
           return paymentError("El pago no cubre el total de la venta");
         }
-        clean.cash = cash;
-        return paymentOk({ method, total_paid: cash, change: 0, breakdown: clean, notes, shortfall: missing });
+        clean.cash = fromCents(cashC);
+        return paymentOk({ method, total_paid: fromCents(cashC), change: 0, breakdown: clean, notes, shortfall: fromCents(missingC) });
       }
-      const change = roundMoney(cash - total);
-      clean.cash = cash;
-      return paymentOk({ method, total_paid: cash, change, breakdown: clean, notes });
+      clean.cash = fromCents(cashC);
+      return paymentOk({ method, total_paid: fromCents(cashC), change: fromCents(cashC - totalC), breakdown: clean, notes });
     }
 
-    const amount =
-      method === "debito"
-        ? rawBreakdown.debit || total_paid
-        : method === "credito"
-        ? rawBreakdown.credit || total_paid
-        : method === "mp"
-        ? rawBreakdown.mp || total_paid
-        : rawBreakdown.cuenta_corriente || total_paid;
+    const fromBreakdown =
+      method === "debito" ? rb.debit
+        : method === "credito" ? rb.credit
+        : method === "mp" ? rb.mp
+        : rb.cuenta_corriente;
+    const amountC = fromBreakdown > BigInt(0) ? fromBreakdown : totalPaidC;
 
-    const normalizedAmount = roundMoney(amount);
-    if (p.total_paid != null && roundMoney(total_paid) !== normalizedAmount) {
+    if (p.total_paid != null && totalPaidC !== amountC) {
       return paymentError("El importe declarado y el desglose del medio de pago no coinciden");
     }
-    const diff = roundMoney(total - normalizedAmount); // >0 falta, <0 sobra
+    const diffC = totalC - amountC; // >0 falta, <0 sobra
 
-    if (diff !== 0) {
-      if (diff > 0) {
+    if (diffC !== BigInt(0)) {
+      if (diffC > BigInt(0)) {
         // Falta plata: solo se tolera en resync offline, y hasta el tope.
-        if (!allowShortfall || diff > shortfallCap + 0.005) {
+        if (!allowShortfall || overCap(diffC)) {
           return paymentError("El monto del pago debe coincidir con el total de la venta");
         }
       } else if (!allowShortfall) {
         // Sobra plata: en una venta en vivo esto sigue siendo un dato mal
         // cargado (no hay concepto de "vuelto" en estos métodos). En resync
-        // offline puede pasar legítimamente si el precio bajó — se acepta.
+        // offline puede pasar legítimamente si el precio bajó — se acepta
+        // tal como se cobró (la base lo deja para conciliar).
         return paymentError("El monto del pago debe coincidir con el total de la venta");
       }
 
-      if (method === "debito") clean.debit = normalizedAmount;
-      if (method === "credito") clean.credit = normalizedAmount;
-      if (method === "mp") clean.mp = normalizedAmount;
-      if (method === "cuenta_corriente") clean.cuenta_corriente = normalizedAmount;
+      const amount = fromCents(amountC);
+      if (method === "debito") clean.debit = amount;
+      if (method === "credito") clean.credit = amount;
+      if (method === "mp") clean.mp = amount;
+      if (method === "cuenta_corriente") clean.cuenta_corriente = amount;
 
       return paymentOk({
         method,
-        total_paid: normalizedAmount,
+        total_paid: amount,
         change: 0,
         breakdown: clean,
         notes,
-        ...(diff > 0 ? { shortfall: diff } : {}),
+        ...(diffC > BigInt(0) ? { shortfall: fromCents(diffC) } : {}),
       });
     }
 
+    const total = fromCents(totalC);
     if (method === "debito") clean.debit = total;
     if (method === "credito") clean.credit = total;
     if (method === "mp") clean.mp = total;
     if (method === "cuenta_corriente") clean.cuenta_corriente = total;
 
-    return paymentOk({
-      method,
-      total_paid: total,
-      change: 0,
-      breakdown: clean,
-      notes,
-    });
+    return paymentOk({ method, total_paid: total, change: 0, breakdown: clean, notes });
   }
 
-  const breakdownTotal = roundMoney(
-    rawBreakdown.cash +
-      rawBreakdown.debit +
-      rawBreakdown.credit +
-      rawBreakdown.mp +
-      rawBreakdown.cuenta_corriente
-  );
+  const breakdownC = rb.cash + rb.debit + rb.credit + rb.mp + rb.cuenta_corriente;
+  const missingMixtoC = totalC - breakdownC;
+  let shortfallMixtoC: bigint | null = null;
 
-  const missingMixto = roundMoney(total - breakdownTotal);
-  let shortfallMixto: number | undefined;
-
-  if (missingMixto > 0.009) {
-    if (!allowShortfall || missingMixto > shortfallCap + 0.005) {
+  if (missingMixtoC > BigInt(0)) {
+    if (!allowShortfall || overCap(missingMixtoC)) {
       return paymentError("El pago mixto no cubre el total de la venta");
     }
-    shortfallMixto = missingMixto;
+    shortfallMixtoC = missingMixtoC;
   }
 
-  const overpay = shortfallMixto ? 0 : roundMoney(breakdownTotal - total);
-  if (overpay > 0 && rawBreakdown.cash <= 0) {
+  const overpayC = shortfallMixtoC !== null ? BigInt(0) : breakdownC - totalC;
+  if (overpayC > BigInt(0) && rb.cash <= BigInt(0)) {
     return paymentError("Solo puede haber vuelto cuando una parte del pago es efectivo");
   }
-  if (overpay > rawBreakdown.cash) {
+  if (overpayC > rb.cash) {
     return paymentError("El vuelto no puede superar el efectivo recibido");
   }
 
   const clean: PaymentBreakdown = {};
-  if (rawBreakdown.cash > 0) clean.cash = rawBreakdown.cash;
-  if (rawBreakdown.debit > 0) clean.debit = rawBreakdown.debit;
-  if (rawBreakdown.credit > 0) clean.credit = rawBreakdown.credit;
-  if (rawBreakdown.mp > 0) clean.mp = rawBreakdown.mp;
-  if (rawBreakdown.cuenta_corriente > 0) clean.cuenta_corriente = rawBreakdown.cuenta_corriente;
+  if (rb.cash > BigInt(0)) clean.cash = fromCents(rb.cash);
+  if (rb.debit > BigInt(0)) clean.debit = fromCents(rb.debit);
+  if (rb.credit > BigInt(0)) clean.credit = fromCents(rb.credit);
+  if (rb.mp > BigInt(0)) clean.mp = fromCents(rb.mp);
+  if (rb.cuenta_corriente > BigInt(0)) clean.cuenta_corriente = fromCents(rb.cuenta_corriente);
 
   return paymentOk({
     method,
-    total_paid: breakdownTotal,
-    change: overpay,
+    total_paid: fromCents(breakdownC),
+    change: fromCents(overpayC > BigInt(0) ? overpayC : BigInt(0)),
     breakdown: clean,
     notes,
-    ...(shortfallMixto ? { shortfall: shortfallMixto } : {}),
+    ...(shortfallMixtoC !== null ? { shortfall: fromCents(shortfallMixtoC) } : {}),
   });
 }
 
@@ -495,7 +508,8 @@ export async function POST(req: Request) {
       const o = offerMap.get(pid);
       if (!o) return basePrice;
       if (o.type === "fixed_price") return toNum(o.value);
-      if (o.type === "percent") return roundMoney(Math.max(0, basePrice * (1 - o.value / 100)));
+      // Fase 8.1: exacto, igual que products_with_stock / pos_catalog_page (round(precio × (1 − %/100), 2)).
+      if (o.type === "percent") return centsToNumber(percentUnitCents(toCents(basePrice), Math.min(Math.max(o.value, 0), 100)));
       return basePrice;
     };
 
@@ -534,7 +548,7 @@ export async function POST(req: Request) {
       const valid = item.source === "scale_barcode"
         ? quantity === 1
         : is_weighted
-          ? Math.abs(quantity * 1000 - Math.round(quantity * 1000)) < 1e-7
+          ? (() => { try { toQtyMilli(quantity); return true; } catch { return false; } })()
           : Number.isInteger(quantity);
       if (!valid) {
         return NextResponse.json({ error: "La cantidad no es válida para el tipo de producto." }, { status: 422 });
@@ -589,13 +603,14 @@ export async function POST(req: Request) {
         productIds.map((pid) => [pid, acceptableListPrices(productMap.get(pid)?.list_price ?? 0, byProduct.get(pid) ?? [], soldAt)]),
       );
     }
-    let referenceTotal = 0;
+    // Fase 8.1: totales en centavos enteros (sin coma flotante).
+    let referenceTotalCents = BigInt(0);
 
     // Acumulador del total esperado, SOLO para validar el pago acá — no es lo
     // que se manda a la RPC. La RPC es la única que aplica la matemática de
     // nxm/second_unit_pct; acá se replica la misma fórmula únicamente para
     // saber cuánto debería cobrarse y así comparar contra total_paid.
-    let expectedTotal = 0;
+    let expectedTotalCents = BigInt(0);
 
     // Ítems de balanza: precio individual por escaneo, nunca se agrupan ni llevan nxm.
     for (const it of items) {
@@ -608,7 +623,9 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      if (it.client_unit_price <= 0 || it.client_unit_price > 10_000_000) {
+      let scaleCents: bigint | null = null;
+      try { scaleCents = toCents(it.client_unit_price); } catch { scaleCents = null; }
+      if (scaleCents === null || it.client_unit_price <= 0 || it.client_unit_price > 10_000_000) {
         return NextResponse.json(
           { error: "Precio de balanza inválido" },
           { status: 400 }
@@ -622,8 +639,8 @@ export async function POST(req: Request) {
         ...(offlineResync ? { reference_unit_price: it.client_unit_price } : {}),
         source: "scale_barcode",
       });
-      expectedTotal += roundMoney(it.client_unit_price);
-      referenceTotal += roundMoney(it.client_unit_price);
+      expectedTotalCents += scaleCents;
+      referenceTotalCents += scaleCents;
     }
 
     // Resto de los ítems: se agrupan por product_id (mismo hardening que la RPC
@@ -638,21 +655,20 @@ export async function POST(req: Request) {
       if (!clientBase.has(it.product_id)) clientBase.set(it.product_id, it.client_base_price);
     }
 
-    const lineTotal = (listPrice: number, quantity: number, offer: OfferInfo | undefined) => {
-      // Misma fórmula que pos_confirm_sale: unidades facturadas → blended
-      // redondeado a 2 decimales (solo para validar el pago y la referencia).
+    // Fase 8.1: mismo cálculo que pos_confirm_sale, en centavos enteros
+    // (lib/moneyExact.ts). Antes se redondeaba con coma flotante y algunas
+    // promociones daban un centavo distinto que la base → la venta se rechazaba.
+    const exactOffer = (offer: OfferInfo | undefined): ExactOffer => {
       if (offer && offer.type === "nxm" && offer.qty_buy && offer.qty_pay) {
-        const fullGroups = Math.floor(quantity / offer.qty_buy);
-        const remainder = quantity - fullGroups * offer.qty_buy;
-        return roundMoney((fullGroups * offer.qty_pay + remainder) * listPrice);
+        return { type: "nxm", qtyBuy: offer.qty_buy, qtyPay: offer.qty_pay };
       }
       if (offer && offer.type === "second_unit_pct" && offer.value > 0) {
-        const fullGroups = Math.floor(quantity / 2);
-        const remainder = quantity - fullGroups * 2;
-        return roundMoney((fullGroups * (2 - offer.value / 100) + remainder) * listPrice);
+        return { type: "second_unit_pct", pct: offer.value };
       }
-      return roundMoney(quantity * listPrice);
+      return null;
     };
+    const lineTotalCents = (unitPrice: number, quantity: number, offer: OfferInfo | undefined): bigint =>
+      lineSubtotalCents(toCents(unitPrice), quantity, exactOffer(offer));
 
     for (const [product_id, quantity] of groupedQty) {
       const product = productMap.get(product_id)!;
@@ -663,9 +679,11 @@ export async function POST(req: Request) {
       let chargedPrice = referencePrice;
       if (offlineResync) {
         const base = clientBase.get(product_id) ?? 0;
-        if (base > 0 && base <= 10_000_000) {
+        let baseInCents = true;
+        try { toCents(base); } catch { baseInCents = false; }
+        if (base > 0 && base <= 10_000_000 && baseInCents) {
           // Lo cobrado: el precio de lista de la caja, con la misma oferta por % o precio fijo.
-          chargedPrice = roundMoney(effectivePrice(base, product_id));
+          chargedPrice = effectivePrice(base, product_id);
           if (!isPriceVerified(base, acceptableByProduct.get(product_id) ?? new Set())) {
             if (!reviewReasons.includes("precio_no_verificado")) reviewReasons.push("precio_no_verificado");
           }
@@ -681,13 +699,20 @@ export async function POST(req: Request) {
         unit_price: chargedPrice,
         ...(offlineResync ? { reference_unit_price: referencePrice } : {}),
       });
-      expectedTotal += lineTotal(chargedPrice, quantity, offer);
-      referenceTotal += lineTotal(referencePrice, quantity, offer);
+      try {
+        expectedTotalCents += lineTotalCents(chargedPrice, quantity, offer);
+        referenceTotalCents += lineTotalCents(referencePrice, quantity, offer);
+      } catch (e) {
+        if (e instanceof MoneyInputError) {
+          return NextResponse.json({ error: "La venta contiene un importe o cantidad inválidos. Revisá el carrito." }, { status: 422 });
+        }
+        throw e;
+      }
     }
 
     // Total esperado, solo para validar el pago — la RPC calcula y graba el
     // suyo propio a partir de sus propias líneas (fuente de verdad única).
-    const total = roundMoney(expectedTotal);
+    const total = centsToNumber(expectedTotalCents);
 
     if (total < 0) {
       return NextResponse.json(
@@ -714,6 +739,7 @@ export async function POST(req: Request) {
       ? {
           ...payment,
           ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+          ...(offlineResync ? { declared: declaredPayment(body.payment) } : {}),
           ...(offlineResync && payment.shortfall
             ? {
                 sync_note:
@@ -744,7 +770,7 @@ export async function POST(req: Request) {
       p_client_total: offlineResync && Number.isFinite(clientTotal) ? roundMoney(clientTotal) : null,
       p_review_reasons: reviewReasons.length ? reviewReasons : null,
       p_request_hash: requestHash,
-      p_reference_total: offlineResync ? roundMoney(referenceTotal) : null,
+      p_reference_total: offlineResync ? centsToNumber(referenceTotalCents) : null,
     });
 
     if (error) {

@@ -36,6 +36,14 @@ begin
   IF TG_OP = 'INSERT' AND current_setting('sj.exact_sale_subtotal', true) = 'on' THEN
     RETURN NEW;
   END IF;
+  -- Fase 8.1: un UPDATE que no cambia cantidad ni precio conserva el importe
+  -- registrado (antes lo recalculaba y una línea 3x2 de $200,00 pasaba a $200,01).
+  IF TG_OP = 'UPDATE'
+     AND (to_jsonb(NEW)->>'quantity') IS NOT DISTINCT FROM (to_jsonb(OLD)->>'quantity')
+     AND (to_jsonb(NEW)->>'qty') IS NOT DISTINCT FROM (to_jsonb(OLD)->>'qty')
+     AND NEW.unit_price IS NOT DISTINCT FROM OLD.unit_price THEN
+    RETURN NEW;
+  END IF;
   NEW.unit_price := coalesce(NEW.unit_price, 0);
 
   if exists(
@@ -267,7 +275,9 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF p_offline AND p_client_total IS NOT NULL AND abs(round(p_client_total, 2) - v_total) > 0.01 THEN
+  -- Fase 8.1: sin tolerancia. Cualquier diferencia entre lo cobrado en la caja y el
+  -- importe exacto queda para revisión autorizada (antes se ignoraba hasta un centavo).
+  IF p_offline AND p_client_total IS NOT NULL AND round(p_client_total, 2) <> v_total THEN
     v_reasons := array_append(v_reasons, 'total_distinto');
   END IF;
 
