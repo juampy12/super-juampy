@@ -35,14 +35,13 @@ export async function GET(req: NextRequest) {
     const yesterday = ymd(new Date(now.getTime() - 86400000));
     const threeDaysAgo = ymd(new Date(now.getTime() - 2 * 86400000));
 
-    const [salesRes, diffRes, minRes, storesRes] = await Promise.all([
+    const [salesRes, diffRes, storesRes] = await Promise.all([
       supabaseAdmin.from("v_sales_daily").select("*").gte("date", yesterday).lte("date", today),
       supabaseAdmin.rpc("register_cash_diff", {
         p_date_from: threeDaysAgo,
         p_date_to: today,
         p_store_id: null,
       }),
-      supabaseAdmin.from("product_min_stock").select("product_id, store_id, min_stock"),
       // Fase 5: sucursales activas desde la base (antes, una lista fija en el código).
       supabaseAdmin.from("stores").select("id, name").eq("active", true).order("name", { ascending: true }),
     ]);
@@ -77,37 +76,18 @@ export async function GET(req: NextRequest) {
       console.error("home-summary register_cash_diff error:", diffRes.error);
     }
 
-    // Alerta de stock crítico: producto con mínimo configurado y stock en 0.
-    let lowStockAlert = false;
-    if (!minRes.error && minRes.data && minRes.data.length > 0) {
-      const productIds = [...new Set(minRes.data.map((m: any) => m.product_id))];
-      const storeIds = [...new Set(minRes.data.map((m: any) => m.store_id))];
-      const { data: stockRows, error: stockErr } = await supabaseAdmin
-        .from("product_stocks")
-        .select("product_id, store_id, stock")
-        .in("product_id", productIds)
-        .in("store_id", storeIds);
-
-      if (stockErr) {
-        console.error("home-summary product_stocks error:", stockErr);
-      } else {
-        const stockMap = new Map<string, number>(
-          (stockRows ?? []).map((s: any) => [`${s.store_id}:${s.product_id}`, Number(s.stock ?? 0)])
-        );
-        lowStockAlert = minRes.data.some((m: any) => {
-          const stock = stockMap.get(`${m.store_id}:${m.product_id}`) ?? 0;
-          return stock <= 0 && Number(m.min_stock ?? 0) > 0;
-        });
-      }
-    } else if (minRes.error) {
-      console.error("home-summary product_min_stock error:", minRes.error);
-    }
+    const lowStock = await Promise.all((storesRes.data ?? []).map((store) =>
+      supabaseAdmin.rpc("pos_stock_minimums", { p_store: store.id, p_query: null })
+        .lte("stock", 0).gt("min_stock", 0).limit(1)
+    ));
+    const stockIncomplete = Boolean(storesRes.error || lowStock.some(result => result.error));
+    const lowStockAlert = stockIncomplete ? null : lowStock.some(result => result.data?.length);
 
     return NextResponse.json({
       today: { total: todayTotal, tickets: todayTickets, byStore },
       yesterday: { total: yesterdayTotal },
       vsYesterdayPct,
-      alerts: { cashDiff: cashDiffAlert, lowStock: lowStockAlert },
+      alerts: { cashDiff: diffRes.error ? null : cashDiffAlert, lowStock: lowStockAlert },
     });
   } catch (err) {
     console.error("Error en /api/home-summary:", err);

@@ -21,7 +21,7 @@ type Summary = {
   today: { total: number; tickets: number; byStore: { store_id: string; name: string; total: number; tickets?: number }[] };
   yesterday: { total: number };
   vsYesterdayPct: number | null;
-  alerts: { cashDiff: boolean; lowStock: boolean };
+  alerts: { cashDiff: boolean | null; lowStock: boolean | null };
 };
 type DiffRow = {
   store_id: string; store_name: string | null; register_id: string; register_name: string | null;
