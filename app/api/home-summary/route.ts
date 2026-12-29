@@ -4,10 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getSessionFromRequest, isSupervisor, unauthorized, forbidden } from "@/lib/session";
 import { shortStoreName } from "@/lib/storeNames";
-
-function ymd(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(d);
-}
+import { argentinaDate } from "@/lib/argentinaDate";
 
 // Misma lógica que /api/reports/summary: la vista puede exponer la fecha
 // con distintos nombres de columna según el entorno.
@@ -31,9 +28,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const now = new Date();
-    const today = ymd(now);
-    const yesterday = ymd(new Date(now.getTime() - 86400000));
-    const threeDaysAgo = ymd(new Date(now.getTime() - 2 * 86400000));
+    const today = argentinaDate(now);
+    const yesterday = argentinaDate(new Date(now.getTime() - 86400000));
+    const threeDaysAgo = argentinaDate(new Date(now.getTime() - 2 * 86400000));
 
     const [salesRes, diffRes, storesRes] = await Promise.all([
       supabaseAdmin.from("v_sales_daily").select("*").gte("date", yesterday).lte("date", today),
