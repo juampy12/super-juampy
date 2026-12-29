@@ -56,20 +56,21 @@ export async function POST(req: Request) {
 
       const priceChanged = currentPrice === null || Math.abs(finalPrice - currentPrice) > 0.009;
 
-      const { error } = await supabaseAdminAs(session.employee_id, "edicion")
+      const { data, error } = await supabaseAdminAs(session.employee_id, "edicion")
         .from("products")
         .update({
           price: finalPrice,
           ...(priceChanged ? { price_updated_at: new Date().toISOString() } : {}),
         })
-        .eq("id", productId);
+        .eq("id", productId).select("id").maybeSingle();
 
       if (error) {
         console.error("Error actualizando precio directo:", error);
         return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
       }
 
-      return NextResponse.json({ ok: true, price: finalPrice, mode: "direct" });
+      if (!data) return NextResponse.json({ ok: false, error: "El producto no existe" }, { status: 404 });
+    return NextResponse.json({ ok: true, price: finalPrice, mode: "direct" });
     }
 
     // ✅ Modo cálculo: acá sí esperamos cost/vat/markup
@@ -100,7 +101,7 @@ export async function POST(req: Request) {
 
     const priceChanged = currentPrice === null || Math.abs(finalPrice - currentPrice) > 0.009;
 
-    const { error } = await supabaseAdminAs(session.employee_id, "edicion")
+    const { data, error } = await supabaseAdminAs(session.employee_id, "edicion")
       .from("products")
       .update({
         cost_net,
@@ -110,13 +111,14 @@ export async function POST(req: Request) {
         price: finalPrice,
         ...(priceChanged ? { price_updated_at: new Date().toISOString() } : {}),
       })
-      .eq("id", productId);
+      .eq("id", productId).select("id").maybeSingle();
 
     if (error) {
       console.error("Error actualizando producto:", error);
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }
 
+    if (!data) return NextResponse.json({ ok: false, error: "El producto no existe" }, { status: 404 });
     return NextResponse.json({ ok: true, price: finalPrice, mode: "calc" });
   } catch (e: any) {
     console.error("Error inesperado en /api/products/update:", e);

@@ -17,13 +17,14 @@ export async function POST(req: Request) {
       .update({ active: false })
       .eq("id", id)
       .select("id,sku,name,price,active")
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error("Error desactivando producto:", error);
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }
 
+    if (!data) return NextResponse.json({ ok: false, error: "El producto no existe" }, { status: 404 });
     return NextResponse.json({ ok: true, product: data });
   } catch (e: any) {
     console.error("Error inesperado en /api/products/deactivate:", e);

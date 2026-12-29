@@ -75,7 +75,6 @@ export default function StockBajoPage() {
         body: JSON.stringify({
           store_id: selectedStoreId,
           query: query.trim() || null,
-          limit: 400,
         }),
       });
 

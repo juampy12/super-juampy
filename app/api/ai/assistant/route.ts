@@ -100,13 +100,13 @@ async function getBusinessData() {
       .lte("created_at", monthAgo.toISOString()),
     supabase.rpc("fn_top_products_range_all", { p_from: weekAgoAR, p_to: todayAR, p_limit: 10 }),
     supabase.rpc("fn_top_products_range_all", { p_from: monthAgoAR, p_to: todayAR, p_limit: 10 }),
-    supabase.from("product_min_stock").select("product_id, min_stock, store_id, products(name, sku), product_stocks(stock)").limit(20),
-    supabase.from("stores").select("id, name"),
+    supabase.from("product_min_stock").select("product_id, min_stock, store_id, products!product_min_stock_product_id_fkey(name, sku)").limit(20),
+    supabase.from("stores").select("id, name").eq("active", true),
     supabase.from("products").select("id, name, price, cost_net, markup_rate, active")
       .eq("active", true).gt("cost_net", 0).gt("price", 0),
     supabase.from("cash_closures").select("store_id, date, total_sales, total_cash, total_debit, total_credit, total_mp, total_cuenta_corriente, total_tickets").order("date", { ascending: false }).limit(10),
     supabase.from("stock_movements")
-      .select("reason, product_id, qty, created_at, products(name)")
+      .select("reason, product_id, qty, created_at, products!fk_stock_movements_product(name)")
       .gte("created_at", monthAgo.toISOString())
       .order("created_at", { ascending: false })
       .limit(100),

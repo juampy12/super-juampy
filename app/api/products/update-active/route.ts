@@ -20,7 +20,7 @@ export async function POST(req: Request) {
       .update({ active })
       .eq("id", id)
       .select("id,sku,name,price,active")
-      .single();
+      .maybeSingle();
 
     if (error && error.code === "23505") {
       // Fase 4: reactivar no puede dejar dos productos activos con el mismo código.
@@ -34,6 +34,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "Error al procesar la operación" }, { status: 500 });
     }
 
+    if (!data) return NextResponse.json({ ok: false, error: "El producto no existe" }, { status: 404 });
     return NextResponse.json({ ok: true, product: data });
   } catch (e: any) {
     console.error("Error inesperado en /api/products/update-active:", e);
