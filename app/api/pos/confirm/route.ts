@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { checkRegisterActive } from "@/lib/employeeAccess";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
+  EmployeeAccessUnavailable,
   forbidCashierRegisterMismatch,
   getSessionFromRequest,
   isSupervisor,
@@ -330,10 +331,9 @@ function parseOfflineSoldAt(v: unknown): string | null {
 }
 
 export async function POST(req: Request) {
-  const session = await getSessionFromRequest(req);
-  if (!session) return unauthorized();
-
   try {
+    const session = await getSessionFromRequest(req);
+    if (!session) return unauthorized();
     // Body ilegible = request mal formado (permanente) → 400, no 500: un 500
     // haría que el cliente lo reintente para siempre como "servidor caído".
     const body: any = await req.json().catch(() => null);
@@ -348,10 +348,10 @@ export async function POST(req: Request) {
     const storeId = isSupervisor(session) ? bodyStoreId : (session.store_id ?? null);
 
     // Validar y extraer la clave de idempotencia enviada por el cliente.
-    // Debe ser un UUID válido; se ignora si no cumple el formato.
-    const rawKey = body.idempotency_key;
-    const idempotencyKey: string | null =
-      typeof rawKey === "string" && UUID_RE.test(rawKey) ? rawKey : null;
+    const idempotencyKey = body.idempotency_key;
+    if (typeof idempotencyKey !== "string" || !UUID_RE.test(idempotencyKey)) {
+      return NextResponse.json({ error: "La venta requiere una clave válida. Actualizá el POS antes de volver a cobrar." }, { status: 422 });
+    }
 
     if (!storeId) {
       return NextResponse.json({ error: "store_id es obligatorio" }, { status: 400 });
@@ -363,6 +363,11 @@ export async function POST(req: Request) {
     }
 
     const rawItems: InItem[] = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.some((it) => !it || typeof it !== "object"
+      || !UUID_RE.test(resolveProductId(it) ?? "")
+      || resolveQty(it) <= 0 || resolveQty(it) > 10_000_000)) {
+      return NextResponse.json({ error: "La venta contiene una línea inválida. Revisá los productos y cantidades." }, { status: 422 });
+    }
     // Fase 4.1: huella del contenido (sucursal, caja, líneas y pago), calculada acá.
     const requestHash = saleRequestHash({ store_id: storeId, register_id: register_id as string, items: rawItems as Array<Record<string, unknown>>, payment: (body as { payment?: unknown }).payment });
 
@@ -517,6 +522,19 @@ export async function POST(req: Request) {
           { error: "La venta contiene productos no encontrados" },
           { status: 400 }
         );
+      }
+    }
+
+    for (const item of items) {
+      const { is_weighted } = productMap.get(item.product_id)!;
+      const quantity = item.quantity;
+      const valid = item.source === "scale_barcode"
+        ? quantity === 1
+        : is_weighted
+          ? Math.abs(quantity * 1000 - Math.round(quantity * 1000)) < 1e-7
+          : Number.isInteger(quantity);
+      if (!valid) {
+        return NextResponse.json({ error: "La cantidad no es válida para el tipo de producto." }, { status: 422 });
       }
     }
 
@@ -773,6 +791,9 @@ export async function POST(req: Request) {
       review_reasons: row.review_reasons ?? [],
     });
   } catch (e: any) {
+    if (e instanceof EmployeeAccessUnavailable) {
+      return NextResponse.json({ error: e.message }, { status: 503 });
+    }
     console.error("Error inesperado en /api/pos/confirm:", e);
     return NextResponse.json({ error: "Error inesperado al registrar la venta" }, { status: 500 });
   }

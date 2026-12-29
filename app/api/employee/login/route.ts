@@ -59,24 +59,27 @@ export async function POST(req: NextRequest) {
     // Fase 7B: no se entra con un empleado desactivado ni con una caja o
     // sucursal desactivada (PIN correcto, pero no puede operar).
     const access = await getEmployeeAccess(emp.employee_id, { fresh: true });
+    if (access.status === "unknown") {
+      return NextResponse.json({ error: "No se pudieron verificar los permisos vigentes" }, { status: 503 });
+    }
     if (access.status === "denied") {
       return NextResponse.json({ error: access.reason, inactive: true }, { status: 403 });
     }
 
     const token = await signSession({
       employee_id: emp.employee_id,
-      role: emp.role,
-      store_id: emp.store_id ?? null,
-      register_id: emp.register_id ?? null,
+      role: access.role,
+      store_id: access.store_id,
+      register_id: access.register_id,
     });
 
     const response = NextResponse.json({
       employee: {
         id: emp.employee_id,
         name: emp.name,
-        role: emp.role,
-        store_id: emp.store_id ?? null,
-        register_id: emp.register_id ?? null,
+        role: access.role,
+        store_id: access.store_id,
+        register_id: access.register_id,
       },
     });
 

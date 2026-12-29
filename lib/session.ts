@@ -26,7 +26,14 @@ export async function getSessionFromRequest(req: Request): Promise<SessionPayloa
   if (access.status === "ok") {
     return { ...session, role: access.role, store_id: access.store_id, register_id: access.register_id };
   }
-  return session; // la base no respondió: se usan los datos del token
+  if (fresh) throw new EmployeeAccessUnavailable();
+  return session;
+}
+
+export class EmployeeAccessUnavailable extends Error {
+  constructor() {
+    super("No se pudieron verificar los permisos vigentes");
+  }
 }
 
 export function isSupervisor(session: SessionPayload): boolean {
