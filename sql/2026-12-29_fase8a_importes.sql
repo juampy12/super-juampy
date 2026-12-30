@@ -61,7 +61,6 @@ CREATE OR REPLACE FUNCTION public.pos_confirm_sale(p_store_id uuid, p_register_i
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_catalog'
- SET sj.exact_sale_subtotal TO 'on'
 AS $function$
 #variable_conflict use_variable
 -- fase 4.1: clave atada a sucursal/caja/contenido, importe cobrado + referencia, pendientes de asignación
@@ -95,7 +94,14 @@ DECLARE
   v_payment      jsonb;
   v_pending      boolean := false;
   v_ref_line     numeric;
+  v_exact_prev   text;
 BEGIN
+  -- Fase 8.1 (corrección para Supabase): un usuario sin superusuario no puede fijar un
+  -- parámetro propio en la definición de la función (SET ...), así que se activa acá y
+  -- solo mientras dura esta llamada: se restaura el valor anterior antes de cada salida
+  -- normal y, si la venta falla, el bloque se revierte entero junto con este valor.
+  v_exact_prev := current_setting('sj.exact_sale_subtotal', true);
+  PERFORM set_config('sj.exact_sale_subtotal', 'on', true);
   IF p_store_id IS NULL OR p_register_id IS NULL THEN
     RAISE EXCEPTION 'venta_invalida: falta sucursal o caja';
   END IF;
@@ -123,6 +129,7 @@ BEGIN
       END IF;
       RETURN QUERY SELECT s.id, true, s.total, s.offline_review, s.offline_review_reasons
                      FROM public.sales s WHERE s.id = v_existing;
+      PERFORM set_config('sj.exact_sale_subtotal', coalesce(v_exact_prev, ''), true);
       RETURN;
     END IF;
   END IF;
@@ -298,6 +305,7 @@ BEGIN
   RETURN QUERY SELECT v_sale_id, false, v_total,
                       CASE WHEN cardinality(v_reasons) > 0 THEN 'pendiente' END,
                       CASE WHEN cardinality(v_reasons) > 0 THEN v_reasons END;
+  PERFORM set_config('sj.exact_sale_subtotal', coalesce(v_exact_prev, ''), true);
 EXCEPTION WHEN unique_violation THEN
   -- Otra transacción registró la misma clave en paralelo: devolver esa venta.
   IF v_key IS NOT NULL THEN

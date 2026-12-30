@@ -143,8 +143,8 @@ recargar || falla 7 "No se pudo recargar el esquema"
 ok 7 "Migración 8a aplicada"
 
 # ── 8) Verificaciones posteriores
-chequeo 2026-12-29_fase81_chequeo_posterior.sql 10 && ! sim posterior || falla 8 "Chequeo posterior con fallas" "No reabrir: revertir (8a → código → 8e/8d/8c)."
-ok 8 "Chequeo posterior: estructura 8.1 idéntica a la ensayada (10/10)"
+chequeo 2026-12-29_fase81_chequeo_posterior.sql 11 && ! sim posterior || falla 8 "Chequeo posterior con fallas" "No reabrir: revertir (8a → código → 8e/8d/8c)."
+ok 8 "Chequeo posterior: estructura 8.1 idéntica a la ensayada (11/11)"
 "${PG[@]}" -d sj_test -q -f "$B_DIR/tests/db/importes_exactos.sql" > "$OUT/importes.txt" 2>&1 && grep -q "IMPORTES EXACTOS: OK (8 casos)" "$OUT/importes.txt" || falla 8 "Prueba de importes exactos en base"
 ok 8 "Prueba de importes exactos en la base (8/8)"
 [ "$(q sj_test -c "select count(*) from sales")" = "$VENTAS0" ] || falla 8 "Entraron ventas durante el mantenimiento"

@@ -64,6 +64,7 @@ Si algo de precios/etiquetas falla con "function ... does not exist" o "is not u
 - `pos_confirm_sale` (8a) rechaza la venta si el total de la API difiere del suyo: cualquier cálculo nuevo de importes tiene que dar el mismo centavo que la base (probar con `tests/money/barrido_catalogo.mjs` y `carritos_api.mjs`).
 - **Orden de publicación obligatorio:** ventana sin ventas → colas offline vacías → respaldo → chequeo previo → 8c, 8d, 8e → código → 8a → chequeo posterior. **Reversión:** 8a → código → 8e, 8d, 8c. El código viejo NO funciona con 8a (promociones rechazadas); Instant Rollback de Vercel solo sirve después de revertir 8a.
 - Verificar reversiones con `sql/2026-12-29_fase8_huella_semantica.sql` (las funciones de producción tienen finales CRLF).
+- **En Supabase el usuario `postgres` NO es superusuario.** No se puede poner `SET <parámetro propio>` en la definición de una función (`permission denied to set parameter`): por eso 8a activa `sj.exact_sale_subtotal` con `set_config(..., true)` dentro de `pos_confirm_sale` y lo restaura al salir (falla real del 30/12, corregida). **Toda migración se ensaya en PostgreSQL 17 con `postgres` sin superusuario** (`tests/e2e/entorno_pg17.sh`, roles en `tests/e2e/roles_supabase_pg17.sql`); un ensayo como superusuario no detecta este tipo de error.
 
 ## Sensible — tocar con cuidado
 - **`confirm_sale_with_stock`** (RPC) y `app/api/pos/confirm/route.ts` — descuenta stock y registra venta atómicamente; múltiples fixes históricos de doble descuento.

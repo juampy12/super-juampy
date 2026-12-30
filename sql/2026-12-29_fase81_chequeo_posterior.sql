@@ -1,4 +1,5 @@
 -- Fase 8.1 — Chequeo POSTERIOR (SOLO LECTURA). Correr después de aplicar 8c, 8d, 8e y 8a.
+-- Valores esperados recalculados el 30/12 para la 8a corregida (sin SET en la definición de la función).
 -- Todas las filas deben decir OK antes de reabrir las cajas. Si alguna dice FALLA: no reabrir y
 -- seguir el procedimiento de reversión.
 BEGIN READ ONLY;
@@ -18,7 +19,7 @@ WITH f AS (
 ), esperado(clase, cnt, h) AS (VALUES
   ('columnas', '621', 'c8e9a2737ddcf815a376e0bb108540e3'),
   ('disparadores', '26', 'b79afbde8cfd62cab7038f7428c8ccf6'),
-  ('funciones', '86', '33e279a668235e38b373a874e5950cbf'),
+  ('funciones', '86', '1192614913b4179fc3e17905a232c618'),
   ('indices', '118', '115861b0725766cd5d53dd158d6a9671'),
   ('restricciones', '174', '6074ab2d5910f2ad47afd6eecac6d6bd'),
   ('vistas', '17', '32acb925dc423bdfcf51d35cd734a969'))
@@ -27,15 +28,21 @@ SELECT 'estructura: ' || e.clase AS control,
 FROM esperado e LEFT JOIN f USING (clase)
 UNION ALL
 SELECT 'pos_confirm_sale es la versión 8.1 ensayada',
-       CASE WHEN md5(replace(pg_get_functiondef('public.pos_confirm_sale(uuid,uuid,jsonb,numeric,jsonb,text,boolean,timestamptz,numeric,text[],text,numeric)'::regprocedure), chr(13), '')) = 'bbef784a0a85b54146a8a1d23601d315'
+       CASE WHEN md5(replace(pg_get_functiondef('public.pos_confirm_sale(uuid,uuid,jsonb,numeric,jsonb,text,boolean,timestamptz,numeric,text[],text,numeric)'::regprocedure), chr(13), '')) = '0cb0be81cb920b719f9acb3d4de945e6'
             THEN 'OK' ELSE 'FALLA' END
 UNION ALL
 SELECT 'objetos de la fase 8 presentes (8c, 8d, 8e)',
        CASE WHEN to_regprocedure('public.pos_catalog_page(uuid,uuid)') IS NOT NULL AND to_regprocedure('public.pos_stock_minimums(uuid,text)') IS NOT NULL AND to_regclass('public.pos_sales_business_day') IS NOT NULL
             THEN 'OK' ELSE 'FALLA (falta alguna migración)' END
 UNION ALL
-SELECT 'pos_confirm_sale con importes exactos (8a)',
-       CASE WHEN EXISTS (SELECT 1 FROM pg_proc p WHERE p.proname = 'pos_confirm_sale' AND 'sj.exact_sale_subtotal=on' = ANY(p.proconfig)) THEN 'OK' ELSE 'FALLA' END
+SELECT 'pos_confirm_sale con importes exactos (8a: activa sj.exact_sale_subtotal dentro de la llamada)',
+       CASE WHEN EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = 'public.pos_confirm_sale(uuid,uuid,jsonb,numeric,jsonb,text,boolean,timestamptz,numeric,text[],text,numeric)'::regprocedure
+                           AND p.prosrc LIKE '%set_config(''sj.exact_sale_subtotal'', ''on'', true)%'
+                           AND NOT EXISTS (SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) c WHERE c LIKE 'sj.%'))
+            THEN 'OK' ELSE 'FALLA' END
+UNION ALL
+SELECT 'sj.exact_sale_subtotal no queda activo en esta sesión',
+       CASE WHEN coalesce(current_setting('sj.exact_sale_subtotal', true), '') <> 'on' THEN 'OK' ELSE 'FALLA' END
 UNION ALL
 SELECT 'ventas con cabecera distinta de la suma de sus líneas (debe ser 0)',
        (SELECT CASE WHEN count(*) = 0 THEN 'OK' ELSE 'FALLA (' || count(*) || ')' END FROM public.sales s WHERE s.status = 'confirmed' AND s.total <> (SELECT coalesce(sum(i.subtotal), 0) FROM public.sale_items i WHERE i.sale_id = s.id))
