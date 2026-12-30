@@ -88,7 +88,7 @@ const summarize = (q) => (q || []).map((s) => ({ id: s.id, key: s.payload?.idemp
 (async () => {
   try { execFileSync("pkill", ["-f", "next start -p 3100"]); } catch {}
   await sleep(1500);
-  execFileSync("bash", [RESET], { env: { ...process.env, TPL: "sj_tpl7" }, stdio: "ignore" }); // estructura de producción HOY
+  execFileSync("bash", [RESET], { env: { ...process.env, TPL: process.env.TPL_HOY || "sj_tpl7" }, stdio: "ignore" }); // estructura de producción HOY
   const mk = (sku, name, price) => psql(`insert into products(sku,name,price,active,is_weighted) values ('${sku}','${name}',${price},true,false) on conflict (sku) do update set price=excluded.price returning id`);
   const crk = mk(CRK, "PWA Galletitas 2da al 50", 1096.35), p32 = mk(P32, "PWA Promo 3x2", 100), fid = mk(FID, "PWA Fideos 500 g", 1500);
   for (const id of [crk, p32, fid]) { psql(`insert into product_stocks(product_id,store_id,stock) values ('${id}','${S1}',100) on conflict (product_id,store_id) do update set stock=100`); psql(`insert into stock_movements(store_id,product_id,qty,delta,reason) values ('${S1}','${id}',100,100,'initial_load_100')`); }
