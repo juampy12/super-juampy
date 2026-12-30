@@ -18,6 +18,13 @@ const TEST_ENV = process.env.TEST_ENV || "/home/claude/sj-testenv/test.env";
 const RESET = process.env.RESET || "/home/claude/sj-work/env/reset_f7.sh";
 const SQL_DIR = process.env.SQL_DIR || `${B_DIR}/sql`;
 const SHOTS = process.env.SHOTS || "/tmp/pwa81";
+// SIMULTANEO=1: sin bloquear la sincronización. Al volver internet la caja (todavía con el código viejo)
+// empieza a mandar las ventas y, RECARGA_MS milisegundos después, se actualiza el service worker y se
+// recarga la página con el código nuevo, con ventas posiblemente en vuelo.
+const SIMULTANEO = process.env.SIMULTANEO === "1";
+const RECARGA_MS = Number(process.env.RECARGA_MS ?? 0);
+// LATENCIA_MS: conexión lenta real (cada pedido tarda ese tiempo), para que la recarga ocurra con ventas EN VUELO.
+const LATENCIA_MS = Number(process.env.LATENCIA_MS ?? 0);
 fs.mkdirSync(SHOTS, { recursive: true });
 const S1 = "00000000-0000-4000-8000-0000000000a1";
 
@@ -99,6 +106,11 @@ const summarize = (q) => (q || []).map((s) => ({ id: s.id, key: s.payload?.idemp
   await ctx.addInitScript((empJson) => { try { localStorage.setItem("sj_pos_employee", empJson); localStorage.setItem("pos_role", JSON.parse(empJson).role || ""); } catch {} }, JSON.stringify(caj.emp));
   const p = await ctx.newPage();
   const errors = []; p.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
+  const confirmLog = [];
+  const esConfirm = (r) => r.url().includes("/api/pos/confirm") && r.method() === "POST";
+  p.on("request", (r) => { if (esConfirm(r)) confirmLog.push({ t: "req" }); });
+  p.on("requestfinished", (r) => { if (esConfirm(r)) confirmLog.push({ t: "fin" }); });
+  p.on("requestfailed", (r) => { if (esConfirm(r)) confirmLog.push({ t: "fin", fallo: r.failure()?.errorText }); });
   await p.goto(BASE + "/ventas", { waitUntil: "networkidle" });
   await p.evaluate(async () => { await navigator.serviceWorker.ready; });
   await p.reload({ waitUntil: "networkidle" });
@@ -135,26 +147,65 @@ const summarize = (q) => (q || []).map((s) => ({ id: s.id, key: s.payload?.idemp
   await sleep(1500);
 
   // ── 4) Vuelve internet: se actualiza la PWA con el envío de ventas demorado ─
-  await ctx.route("**/api/pos/confirm**", (r) => r.abort());
+  if (!SIMULTANEO) await ctx.route("**/api/pos/confirm**", (r) => r.abort());
   await ctx.setOffline(false);
-  const swChanged = await p.evaluate(async () => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    const changed = new Promise((res) => { navigator.serviceWorker.addEventListener("controllerchange", () => res(true), { once: true }); setTimeout(() => res(false), 10000); });
-    await reg.update();
-    return changed;
-  });
-  await p.reload({ waitUntil: "networkidle" }); // la caja carga el código nuevo
-  await p.waitForTimeout(2500);
+  if (SIMULTANEO && LATENCIA_MS > 0) {
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: LATENCIA_MS, downloadThroughput: -1, uploadThroughput: -1 });
+  }
+  if (SIMULTANEO) {
+    await p.evaluate(() => window.dispatchEvent(new Event("online"))); // la caja vieja empieza a sincronizar YA
+    await p.waitForTimeout(RECARGA_MS);
+  }
+  let swChanged, enVuelo = null;
+  if (!SIMULTANEO) {
+    swChanged = await p.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const changed = new Promise((res) => { navigator.serviceWorker.addEventListener("controllerchange", () => res(true), { once: true }); setTimeout(() => res(false), 10000); });
+      await reg.update();
+      return changed;
+    });
+    await p.reload({ waitUntil: "networkidle" }); // la caja carga el código nuevo
+    await p.waitForTimeout(2500);
+  } else {
+    // Recarga en el instante elegido, con la actualización del service worker lanzada y SIN esperar:
+    // se registra cuántos envíos de ventas estaban todavía en vuelo en ese momento.
+    enVuelo = { iniciados: confirmLog.filter((x) => x.t === "req").length, terminados: confirmLog.filter((x) => x.t === "fin").length };
+    enVuelo.pendientesAlRecargar = enVuelo.iniciados - enVuelo.terminados;
+    await p.evaluate(() => { navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); });
+    await p.reload({ waitUntil: "load" });
+    // espera a que el service worker nuevo tome el control (skipWaiting + clients.claim)
+    swChanged = false;
+    for (let i = 0; i < 60; i++) {
+      const st = await p.evaluate(async () => { const t = await (await fetch("/sw.js", { cache: "no-store" })).text(); const k = await caches.keys(); return { v: t.match(/pos-pages-v\w+/)?.[0], k }; }).catch(() => null);
+      if (st && st.k.includes("pos-pages-v5") && !st.k.includes("pos-pages-v4")) { swChanged = true; break; }
+      await p.waitForTimeout(500);
+    }
+    await p.waitForTimeout(1000);
+  }
   const cachesB = await p.evaluate(async () => (await caches.keys()).sort());
   const swB = await p.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); const t = await (await fetch("/sw.js", { cache: "no-store" })).text(); return { servido: t.match(/pos-pages-v\w+/)?.[0], activo: reg?.active?.state, esperando: !!reg?.waiting }; });
   const qB = summarize(await readQueue(p));
   rec("W1", "Se instala el service worker nuevo (pos-pages-v5), se borran las páginas guardadas de la versión vieja (v4) y la caja queda con el código nuevo",
     swChanged && swB.servido === "pos-pages-v5" && swB.activo === "activated" && cachesB.includes("pos-pages-v5") && !cachesB.includes("pos-pages-v4"), { swChanged, swB, cachesA, cachesB });
-  const same = JSON.stringify(qA.map(({ attempts, ...r }) => r)) === JSON.stringify(qB.map(({ attempts, ...r }) => r));
-  rec("W2", "Después de actualizar, las 3 ventas pendientes siguen intactas: mismas claves, importes cobrados, pagos, artículos, cantidades y hora de cobro", qB.length === 3 && same, { antes: qA.map((s) => s.key), despues: qB.map((s) => s.key), identicas: same });
+  const strip = (q) => q.map(({ attempts, ...r }) => r);
+  if (!SIMULTANEO) {
+    const same = JSON.stringify(strip(qA)) === JSON.stringify(strip(qB));
+    rec("W2", "Después de actualizar, las 3 ventas pendientes siguen intactas: mismas claves, importes cobrados, pagos, artículos, cantidades y hora de cobro", qB.length === 3 && same, { antes: qA.map((s) => s.key), despues: qB.map((s) => s.key), identicas: same });
+  } else {
+    // Con la sincronización corriendo durante la actualización: cada venta tiene que estar o ya registrada
+    // o todavía en la cola SIN CAMBIOS; ninguna puede perderse ni alterarse.
+    const enBase = new Set(psql(`select payment->>'idempotency_key' from sales where payment->>'idempotency_key' in (${qA.map((s) => `'${s.key}'`).join(",")})`).split("\n").filter(Boolean));
+    const enCola = new Map(strip(qB).map((s) => [s.key, JSON.stringify(s)]));
+    const original = new Map(strip(qA).map((s) => [s.key, JSON.stringify(s)]));
+    const perdidas = qA.filter((s) => !enBase.has(s.key) && !enCola.has(s.key)).map((s) => s.key);
+    const alteradas = [...enCola].filter(([k, v]) => original.get(k) !== v).map(([k]) => k);
+    rec("W2", `Actualización con la sincronización en curso (recarga a los ${RECARGA_MS} ms, latencia ${LATENCIA_MS} ms, ${enVuelo.pendientesAlRecargar} envíos en vuelo al recargar): ninguna venta se pierde ni se altera`, perdidas.length === 0 && alteradas.length === 0 && enBase.size + enCola.size >= 3, { enVuelo, cortadosPorLaRecarga: confirmLog.filter((x) => x.fallo).length, registradasAlRecargar: enBase.size, enCola: enCola.size, perdidas, alteradas });
+  }
 
   // ── 5) Se habilita el envío: sincroniza con la versión nueva ───────────────
-  await ctx.unroute("**/api/pos/confirm**");
+  if (!SIMULTANEO) await ctx.unroute("**/api/pos/confirm**");
   await p.evaluate(() => window.dispatchEvent(new Event("online")));
   for (let i = 0; i < 160; i++) { const q = await readQueue(p); if (q && q.length === 0) break; await p.waitForTimeout(500); }
   const qAfter = await readQueue(p), failed = await readFailed(p);
@@ -192,6 +243,6 @@ const summarize = (q) => (q || []).map((s) => ({ id: s.id, key: s.payload?.idemp
 
   await browser.close();
   await stopServer();
-  console.log(JSON.stringify({ suite: "pwa_actualizacion_8_1", ok: out.filter((r) => r.status === "OK").length, total: out.length, results: out }, null, 1));
+  console.log(JSON.stringify({ suite: "pwa_actualizacion_8_1", modo: SIMULTANEO ? `simultaneo, recarga a los ${RECARGA_MS} ms, latencia ${LATENCIA_MS} ms` : "envio demorado", ok: out.filter((r) => r.status === "OK").length, total: out.length, results: out }, null, 1));
   process.exit(out.every((r) => r.status === "OK") ? 0 : 1);
 })().catch(async (e) => { await stopServer(); console.log(JSON.stringify({ suite: "pwa_actualizacion_8_1", error: String(e?.stack ?? e), results: out }, null, 1)); process.exit(2); });

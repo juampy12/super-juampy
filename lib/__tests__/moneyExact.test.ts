@@ -81,3 +81,35 @@ describe("moneyExact — no acepta datos fuera de escala (sin tolerancias)", () 
     expect(toQtyMilli(0.255)).toBe(BigInt(255));
   });
 });
+
+describe("moneyExact — validación decimal estricta (revisión de ChatGPT, fase 8.1)", () => {
+  it("rechaza los valores fuera de escala que antes pasaban por la tolerancia relativa", () => {
+    expect(() => toCents(10000.004)).toThrow(MoneyInputError);
+    expect(() => toCents("10000.004")).toThrow(MoneyInputError);
+    expect(() => toQtyMilli(10.000005)).toThrow(MoneyInputError);
+    expect(() => percentUnitCents(toCents(100), 50.000049)).toThrow(MoneyInputError);
+  });
+  it("rechaza texto vacío, espacios, basura, exponencial y no finitos", () => {
+    for (const v of ["", "   ", "abc", "1.2.3", "1e3", "1e-7", "--1", "+5", ".5", "5."]) {
+      expect(() => toCents(v), JSON.stringify(v)).toThrow(MoneyInputError);
+    }
+    for (const v of [NaN, Infinity, -Infinity, 1e-7, 1e21]) {
+      expect(() => toCents(v), String(v)).toThrow(MoneyInputError);
+    }
+  });
+  it("acepta valores válidos, ceros a la derecha y coma decimal", () => {
+    expect(toCents("10.500")).toBe(BigInt(1050));
+    expect(toCents("1096,35")).toBe(BigInt(109635));
+    expect(toCents(" 1096.35 ")).toBe(BigInt(109635));
+    expect(toCents(10000)).toBe(BigInt(1000000));
+    expect(toCents(0.01)).toBe(BigInt(1));
+    expect(toQtyMilli(2071 / 1000)).toBe(BigInt(2071));
+    expect(toQtyMilli("0.2550")).toBe(BigInt(255));
+    expect(percentUnitCents(toCents(1234.5), "12.5000")).toBe(BigInt(108019));
+  });
+  it("los importes válidos se calculan igual que antes", () => {
+    expect(centsToNumber(lineSubtotalCents(toCents(1096.35), 7, { type: "second_unit_pct", pct: 50 }))).toBe(6029.93);
+    expect(centsToNumber(lineSubtotalCents(toCents("9999.99"), "0.255"))).toBe(2550);
+  });
+});
+

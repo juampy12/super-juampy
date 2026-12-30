@@ -1,12 +1,17 @@
 // Fase 8.1 — Barrido de catálogo: lib/moneyExact.ts contra PostgreSQL (numeric exacto).
-// Uso: node --experimental-strip-types tests/money/barrido_catalogo.mjs <base>   (por defecto sj_f8real)
+// Uso: node --experimental-strip-types tests/money/barrido_catalogo.mjs <base> [--antes] [--precios precios.csv]
+//   --precios: toma los precios de un archivo (una columna «price», sin nombres de productos) en vez de la tabla products.
 // Compara, centavo por centavo, cada combinación de precio real × promoción × cantidad.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { lineSubtotalCents, percentUnitCents, toCents } = await import(pathToFileURL(path.join(here, "../../lib/moneyExact.ts")).href);
-const DB = process.argv[2] ?? "sj_f8real";
+const args = process.argv.slice(2);
+const DB = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--precios") ?? "sj_f8real";
+const iP = args.indexOf("--precios");
+const PRECIOS = iP >= 0 ? (await import("node:fs")).readFileSync(args[iP + 1], "utf8").split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean) : null;
+if (PRECIOS && !PRECIOS.every((x) => /^\d+(\.\d{1,2})?$/.test(x))) throw new Error("precios.csv: valores inválidos");
 const ANTES = process.argv.includes("--antes"); // fórmula de coma flotante de la fase 8 (para comparar)
 const rm = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const antes = (k, param, q, price) => { const P = Number(price), Q = Number(q), v = Number(param);
@@ -15,7 +20,7 @@ const antes = (k, param, q, price) => { const P = Number(price), Q = Number(q), 
   if (k === "percent") return rm(Math.max(0, P * (1 - v / 100)));
   return rm(Q * P); };
 const sql = `
-WITH precios AS (SELECT DISTINCT price FROM products WHERE active AND price > 0),
+WITH precios AS (${PRECIOS ? `SELECT unnest(ARRAY[${PRECIOS.join(",")}]::numeric[]) AS price` : "SELECT DISTINCT price FROM products WHERE active AND price > 0"}),
 segunda AS (SELECT 'second'::text k, pct::numeric param, q::numeric qty, p.price,
    round((floor(q/2.0)*(2 - pct/100.0) + (q - floor(q/2.0)*2)) * p.price, 2) r
    FROM precios p, unnest(array[10,12.5,15,20,25,30,33,40,50,60,70,75,80]::numeric[]) pct, generate_series(1,12) q),
@@ -43,5 +48,5 @@ for (const line of out.split("\n")) {
   n++; porTipo[k] = (porTipo[k] ?? 0) + 1;
   if (lib !== sqlC) { bad++; if (ej.length < 10) ej.push({ k, param, qty, price, sql: r, lib: Number(lib) / 100 }); }
 }
-console.log(JSON.stringify({ metodo: ANTES ? "fase 8 (coma flotante)" : "fase 8.1 (centavos exactos)", base: DB, combinaciones: n, porTipo, diferencias: bad, ejemplos: ej }, null, 1));
+console.log(JSON.stringify({ origen_precios: PRECIOS ? `archivo (${PRECIOS.length} precios)` : `tabla products de ${DB}`, metodo: ANTES ? "fase 8 (coma flotante)" : "fase 8.1 (centavos exactos)", base: DB, combinaciones: n, porTipo, diferencias: bad, ejemplos: ej }, null, 1));
 process.exit(bad === 0 && n > 0 ? 0 : 1);

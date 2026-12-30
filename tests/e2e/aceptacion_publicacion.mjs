@@ -37,8 +37,11 @@ if (psql(`select count(*) from product_offers where product_id='${crk}' and is_a
 if (psql(`select count(*) from product_offers where product_id='${p32}' and is_active`) === "0") psql(`insert into product_offers(product_id,store_id,type,value,qty_buy,qty_pay,is_active,starts_at,ends_at) values ('${p32}',null,'nxm',0,3,2,true,now()-interval '1 day',now()+interval '2 days')`);
 
 const cash = await login("T201", "739215"), sup = await login("T900", "904417");
-rec("A1", "Ingreso de cajero y supervisor", Boolean(cash && sup), { cajero: Boolean(cash), supervisor: Boolean(sup) });
-await call("/api/cash-shifts", { method: "POST", cookie: cash, body: { action: "open", opening_cash: 0 } });
+const TRANS0 = ESPERA === "transicion";
+// En TRANSICIÓN las cajas están bloqueadas por mantenimiento: el cajero NO debe poder ingresar; el supervisor sí.
+if (TRANS0) rec("A1", "Mantenimiento: el cajero no puede ingresar (caja bloqueada) y el supervisor sí", !cash && Boolean(sup), { cajero: Boolean(cash), supervisor: Boolean(sup) });
+else rec("A1", "Ingreso de cajero y supervisor", Boolean(cash && sup), { cajero: Boolean(cash), supervisor: Boolean(sup) });
+if (cash) await call("/api/cash-shifts", { method: "POST", cookie: cash, body: { action: "open", opening_cash: 0 } });
 const sell = async (items, method, amount) => {
   const breakdown = method === "efectivo" ? { cash: amount } : method === "debito" ? { debit: amount } : { mp: amount };
   const r = await call("/api/pos/confirm", { method: "POST", cookie: cash, body: { store_id: S1, register_id: R1, items, payment: { method, total_paid: amount, change: 0, breakdown }, idempotency_key: randomUUID(), total: amount } });

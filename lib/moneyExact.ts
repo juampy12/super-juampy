@@ -18,17 +18,31 @@ const HUNDRED_PCT = BigInt(100) * PCT_SCALE; // 100 % en diezmilésimas
 
 export class MoneyInputError extends Error {}
 
-/** Convierte un número decimal a entero en la escala dada, sin admitir más decimales. */
+/**
+ * Convierte un decimal a entero en la escala dada, con validación ESTRICTA (sin tolerancias):
+ * se trabaja sobre los dígitos escritos, nunca sobre la representación binaria.
+ *   - Acepta: "1096.35", "10.500" (ceros de más a la derecha), "1096,35" (coma decimal), números JS
+ *     cuya representación más corta tiene ≤ `decimals` decimales significativos (1096.35, 0.255).
+ *   - Rechaza: texto vacío, espacios, signos raros, notación exponencial (1e-7), NaN/Infinity y
+ *     cualquier dígito distinto de cero más allá de la escala (10000.004 con escala 2).
+ */
 function toScaled(value: number | string, decimals: number, what: string): bigint {
-  const n = typeof value === "string" ? Number(value.trim().replace(",", ".")) : value;
-  if (!Number.isFinite(n)) throw new MoneyInputError(`${what} inválido`);
-  const factor = 10 ** decimals;
-  const scaled = Math.round(n * factor);
-  // El valor tiene que caber exacto en la escala (ej. un precio con 3 decimales no se acepta).
-  if (Math.abs(n * factor - scaled) > 1e-6 * Math.max(1, Math.abs(n * factor))) {
-    throw new MoneyInputError(`${what} con más de ${decimals} decimales`);
+  let text: string;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new MoneyInputError(`${what} inválido`);
+    text = String(value); // representación decimal más corta que identifica al número
+  } else if (typeof value === "string") {
+    text = value.trim().replace(",", ".");
+  } else {
+    throw new MoneyInputError(`${what} inválido`);
   }
-  return BigInt(scaled);
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!m) throw new MoneyInputError(`${what} inválido`);
+  const [, sign, intPart, fracRaw = ""] = m;
+  const frac = fracRaw.replace(/0+$/, ""); // "10.500" → "10.5"
+  if (frac.length > decimals) throw new MoneyInputError(`${what} con más de ${decimals} decimales`);
+  const digits = BigInt(intPart + frac.padEnd(decimals, "0"));
+  return sign === "-" ? -digits : digits;
 }
 
 export const toCents = (pesos: number | string): bigint => toScaled(pesos, 2, "Importe");

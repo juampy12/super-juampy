@@ -34,6 +34,9 @@ SELECT 'migraciones de la fase 8 todavía sin aplicar',
        CASE WHEN to_regprocedure('public.pos_catalog_page(uuid,uuid)') IS NULL AND to_regprocedure('public.pos_stock_minimums(uuid,text)') IS NULL AND to_regclass('public.pos_sales_business_day') IS NULL
             THEN 'OK' ELSE 'FALLA (ya hay objetos de la fase 8)' END
 UNION ALL
+SELECT 'ventana de mantenimiento: ninguna caja activa (bloqueo aplicado)',
+       CASE WHEN NOT EXISTS (SELECT 1 FROM public.registers WHERE active) THEN 'OK' ELSE 'FALLA (hay cajas activas: correr el bloqueo)' END
+UNION ALL
 SELECT 'ventana de mantenimiento: sin ventas en los últimos 10 minutos',
        CASE WHEN NOT EXISTS (SELECT 1 FROM public.sales WHERE created_at > now() - interval '10 minutes') THEN 'OK' ELSE 'FALLA (todavía entran ventas)' END
 UNION ALL
